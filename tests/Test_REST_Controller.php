@@ -2,6 +2,7 @@
 
 namespace RevisionsDigest\Tests;
 
+use RevisionsDigest\Change_Formatter;
 use RevisionsDigest\REST_Controller;
 use RevisionsDigest\Digest;
 use WP_REST_Request;
@@ -268,6 +269,201 @@ class Test_REST_Controller extends TestCase {
 
 			$this->assertEquals( 200, $response->get_status(), "Group by '$group_by' should return 200" );
 		}
+	}
+
+	/*
+	 * The REST output is unchanged by the move to Change_Formatter.
+	 */
+
+	/**
+	 * Create a published post with two revisions in the last week.
+	 *
+	 * @param array<string, mixed> $args Extra post arguments.
+	 * @return int The post ID.
+	 */
+	private function create_changed_post( array $args = [] ): int {
+		$post = self::post_factory(
+			array_merge(
+				[
+					'post_title'    => 'Changed page',
+					'post_content'  => 'Original content',
+					'post_author'   => self::$editor_id,
+					'post_modified' => gmdate( 'Y-m-d H:i:s', strtotime( '-4 days' ) ),
+				],
+				$args
+			)
+		);
+
+		foreach ( [ "Updated content v1\nsecond line", 'Updated content v2' ] as $content ) {
+			wp_update_post(
+				[
+					'ID'           => $post->ID,
+					'post_content' => $content,
+				]
+			);
+		}
+
+		Digest::flush_cache();
+
+		return $post->ID;
+	}
+
+	/**
+	 * The item format before it moved into Change_Formatter, kept here to
+	 * prove the REST output did not change.
+	 *
+	 * @param array<string, mixed> $change A flattened change.
+	 * @return array<string, mixed>
+	 */
+	private function legacy_format( array $change ): array {
+		$diffstat = \RevisionsDigest\get_change_diffstat( $change );
+		$authors  = array_filter(
+			array_map(
+				function ( int $user_id ) {
+					$user = get_userdata( $user_id );
+					if ( ! $user ) {
+						return false;
+					}
+
+					return [
+						'id'           => $user_id,
+						'display_name' => $user->display_name,
+					];
+				},
+				$change['authors']
+			)
+		);
+
+		$post_url     = get_permalink( $change['post_id'] );
+		$revision_url = \RevisionsDigest\get_change_revision_url( $change );
+		$modified_gmt = \RevisionsDigest\get_change_modified_gmt( $change );
+
+		$item = [
+			'post_id'          => $change['post_id'],
+			'type'             => $change['type'] ?? 'modified',
+			'post_title'       => get_the_title( $change['post_id'] ),
+			'post_url'         => false === $post_url ? null : $post_url,
+			'edit_url'         => get_edit_post_link( $change['post_id'], 'raw' ),
+			'revision_url'     => '' === $revision_url ? null : $revision_url,
+			'rendered'         => $change['rendered'],
+			'diff_format'      => $change['diff_format'] ?? 'lines',
+			'title_rendered'   => $change['title_rendered'] ?? '',
+			'excerpt_rendered' => $change['excerpt_rendered'] ?? '',
+			'lines_added'      => $diffstat['added'],
+			'lines_removed'    => $diffstat['removed'],
+			'authors'          => array_values( $authors ),
+			'time_ago'         => \RevisionsDigest\get_change_time_ago( $change ),
+			'modified_gmt'     => '' === $modified_gmt ? null : mysql_to_rfc3339( $modified_gmt ),
+		];
+
+		if ( isset( $change['group'] ) ) {
+			$item['group'] = $change['group'];
+		}
+
+		return $item;
+	}
+
+	/**
+	 * @return array<string, array{string}>
+	 */
+	public function data_groupings(): array {
+		$data = [];
+		foreach ( Digest::GROUPINGS as $grouping ) {
+			$data[ $grouping ] = [ $grouping ];
+		}
+		return $data;
+	}
+
+	/**
+	 * @dataProvider data_groupings
+	 */
+	public function test_rest_items_match_the_previous_format( string $group_by ): void {
+		update_option( 'revisions_digest_post_types', [ 'page', 'post' ] );
+		wp_set_current_user( self::$editor_id );
+		$this->create_changed_post();
+		$this->create_changed_post( [ 'post_type' => 'post' ] );
+
+		$digest   = new Digest( Digest::PERIOD_WEEK, $group_by );
+		$expected = array_map(
+			[ $this, 'legacy_format' ],
+			Change_Formatter::flatten( Digest::filter_for_user( $digest->get_changes() ) )
+		);
+
+		$request = new WP_REST_Request( 'GET', '/revisions-digest/v1/digest' );
+		$request->set_query_params(
+			[
+				'group_by' => $group_by,
+				'per_page' => 100,
+			]
+		);
+		$changes = $this->server->dispatch( $request )->get_data()['changes'];
+
+		delete_option( 'revisions_digest_post_types' );
+
+		$this->assertCount( 2, $expected );
+		$this->assertSame( wp_json_encode( $expected ), wp_json_encode( $changes ) );
+		$this->assertGreaterThan( 0, $changes[0]['lines_added'] );
+		if ( Digest::GROUP_BY_POST !== $group_by ) {
+			$this->assertArrayHasKey( 'group', $changes[0] );
+		}
+	}
+
+	public function test_rest_item_keys_are_unchanged(): void {
+		wp_set_current_user( self::$editor_id );
+		$this->create_changed_post();
+
+		$request = new WP_REST_Request( 'GET', '/revisions-digest/v1/digest' );
+		$change  = $this->server->dispatch( $request )->get_data()['changes'][0];
+
+		$this->assertSame(
+			[
+				'post_id',
+				'type',
+				'post_title',
+				'post_url',
+				'edit_url',
+				'revision_url',
+				'rendered',
+				'diff_format',
+				'title_rendered',
+				'excerpt_rendered',
+				'lines_added',
+				'lines_removed',
+				'authors',
+				'time_ago',
+				'modified_gmt',
+			],
+			array_keys( $change )
+		);
+		$this->assertSame( [ 'id', 'display_name' ], array_keys( $change['authors'][0] ) );
+	}
+
+	public function test_flatten_tags_grouped_changes_with_a_string_group(): void {
+		$flat = Change_Formatter::flatten(
+			[
+				42      => [ [ 'post_id' => 1 ], [ 'post_id' => 2 ] ],
+				'Pages' => [ [ 'post_id' => 3 ] ],
+			]
+		);
+
+		$this->assertSame( [ '42', '42', 'Pages' ], array_column( $flat, 'group' ) );
+		$this->assertSame( [ 1, 2, 3 ], array_column( $flat, 'post_id' ) );
+
+		$this->assertSame( [ [ 'post_id' => 5 ] ], Change_Formatter::flatten( [ [ 'post_id' => 5 ] ] ) );
+	}
+
+	public function test_format_skips_authors_that_are_not_user_ids(): void {
+		$post_id = $this->create_changed_post();
+
+		$item = Change_Formatter::format(
+			[
+				'post_id'  => $post_id,
+				'rendered' => '',
+				'authors'  => [ self::$editor_id, 'not-a-user', 999999 ],
+			]
+		);
+
+		$this->assertSame( [ self::$editor_id ], array_column( $item['authors'], 'id' ) );
 	}
 
 	/**

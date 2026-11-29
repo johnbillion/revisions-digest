@@ -26,6 +26,7 @@ For the chosen period (day, week or month) a digest lists:
 * **Email** - subscribe to a daily, weekly or monthly email from the widget, for all tracked content or only some content types, authors, posts or terms. Every email has an unsubscribe link.
 * **RSS feed** - an optional feed for logged in users who can edit the content in the digest.
 * **REST API** - `GET /wp-json/revisions-digest/v1/digest` for users who can edit the content in the digest.
+* **Abilities API** - a `revisions-digest/get-digest` ability on WordPress 6.9 or later, so AI agents and MCP clients can ask what changed, for users who can edit the content in the digest.
 * **WP-CLI** - `wp revisions-digest list` with table, JSON, CSV and YAML output.
 * **Webhooks** - a JSON summary POSTed to the URLs you choose once per period. It works with Slack incoming webhooks as is.
 
@@ -110,6 +111,7 @@ Only to the webhook URLs you add yourself, and to the email addresses that subsc
 * Each email subscription can choose its own scope: content types, authors, and watched posts and terms. Subscriptions with no scope keep using the site-wide settings.
 * Show block-aware diffs: changed text without block markup, attribute changes in words, and added, removed and moved blocks. Classic content keeps the line diff. Turn it off with the `revisions_digest_block_diffs` filter.
 * Add `diff_format` to REST API changes.
+* Register the digest with the Abilities API as `revisions-digest/get-digest` on WordPress 6.9 or later.
 
 = 1.1.0 =
 

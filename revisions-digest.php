@@ -54,11 +54,19 @@ const VERSION = '1.0.0';
 require_once __DIR__ . '/includes/class-block-diff.php';
 require_once __DIR__ . '/includes/class-digest.php';
 
+// Include the formatter shared by the REST API and the Abilities API.
+require_once __DIR__ . '/includes/class-change-formatter.php';
+
 // Include the per-subscription scope helpers.
 require_once __DIR__ . '/includes/subscription-scope.php';
 
 // Include the REST controller class.
 require_once __DIR__ . '/includes/class-rest-controller.php';
+
+// Include and register the Abilities API integration.
+require_once __DIR__ . '/includes/class-abilities.php';
+
+Abilities::init();
 
 // Include and register the WP-CLI command.
 require_once __DIR__ . '/includes/class-cli-command.php';

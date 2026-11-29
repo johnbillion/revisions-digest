@@ -57,6 +57,7 @@ Custom code that shows a digest to a user should pass it through `Digest::filter
 | Email | Subscribe from the dashboard widget | Users who can edit the digest's post types, for the posts they can edit |
 | RSS feed | `/feed/revisions-digest/` once enabled | Logged in users who can edit the digest's post types, for the posts they can edit |
 | REST API | `GET /wp-json/revisions-digest/v1/digest` | Logged in users who can edit the digest's post types, for the posts they can edit |
+| Abilities API | `revisions-digest/get-digest`, for AI agents and MCP clients (WordPress 6.9 or later) | Logged in users who can edit the digest's post types, for the posts they can edit |
 | WP-CLI | `wp revisions-digest list` | Anyone with shell access |
 | Webhooks | JSON `POST` to the URLs you configure | Slack or any service that accepts a webhook |
 
@@ -103,6 +104,33 @@ GET /wp-json/revisions-digest/v1/digest?period=week&group_by=post&page=1&per_pag
 | `per_page` | 1 to 100 | `10` |
 
 The response holds `period`, `group_by`, `count`, `total`, `omitted` and a `changes` array. `count` is the number of changes in this page of results and `total` the number across all pages. `omitted` is an upper bound on the changes left out of the digest because a query reached the `revisions_digest_max_posts` limit (see [How a digest is built](#how-a-digest-is-built)); it is counted for the whole site, not just the posts the requester can edit. Each change has `post_id`, `type` (`modified`, `added` or `removed`), `post_title`, `post_url`, `edit_url`, `authors`, `time_ago`, `modified_gmt`, the rendered diffs (`rendered`, `title_rendered`, `excerpt_rendered`), `diff_format` and the line counts (`lines_added`, `lines_removed`). `diff_format` is `blocks` when `rendered` holds a [block diff](#block-diffs) and `lines` when it holds the line diff of the raw content. Each rendered diff is a set of `<tr>` rows for a `<table class="diff">`. The line counts cover the content, title and excerpt diffs together, skip blank lines, and are `0` for new and removed content. When `diff_format` is `blocks` the content's lines are the text lines the block diff shows, not lines of the raw markup. `time_ago` is a translated relative time for the latest change, eg. "3 hours ago", computed for each response; it is an empty string when the date is unknown. `modified_gmt` is the date of that change in GMT, without a timezone offset (eg. `2026-11-29T15:04:05`), or `null` when unknown. `post_url` and `edit_url` are `null` when there is no URL to give, eg. for a post that no longer exists. `post_title` is the rendered title, like `title.rendered` in the core REST API: it may contain HTML entities and markup, so escape it before inserting it as HTML. Totals are in the `X-WP-Total` and `X-WP-TotalPages` headers. Requests must be authenticated as a user who can edit the digest's post types.
+
+### Abilities API
+
+On WordPress 6.9 or later the digest is registered with the [Abilities API](https://developer.wordpress.org/apis/abilities-api/) as `revisions-digest/get-digest`, in the `revisions-digest` category, so AI agents and MCP clients can discover it and ask a site what changed. On older versions nothing is registered.
+
+| Input | Values | Default |
+| --- | --- | --- |
+| `period` | `day`, `week`, `month` | `week` |
+| `group_by` | `post`, `date`, `user`, `taxonomy` | `post` |
+
+The output has the same `period`, `group_by`, `count`, `total`, `omitted` and `changes` as the REST response, and each change has the same fields, built by the same code. There is no paging, so `total` always equals `count`. Each digest query is still limited by `revisions_digest_max_posts` (see [How a digest is built](#how-a-digest-is-built)), and `omitted` is the upper bound on the changes left out because of it, so a client can tell when the results were cut. The permission check is the same as the REST endpoint's, and changes are limited to posts the current user can edit.
+
+The ability is marked read-only and public. With the [MCP adapter](https://github.com/WordPress/mcp-adapter) active, it is listed on the adapter's default MCP server, so MCP clients connected to the site can call it. It is also shown in the REST API:
+
+```bash
+# Describe the ability, with its input and output schemas
+curl -u editor:application-password https://example.com/wp-json/wp-abilities/v1/abilities/revisions-digest/get-digest
+
+# Run it
+curl -u editor:application-password 'https://example.com/wp-json/wp-abilities/v1/abilities/revisions-digest/get-digest/run?input[period]=day'
+```
+
+From PHP:
+
+```php
+$digest = wp_get_ability( 'revisions-digest/get-digest' )->execute( [ 'period' => 'month' ] );
+```
 
 ### WP-CLI
 
