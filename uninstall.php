@@ -52,7 +52,17 @@ function uninstall_site(): void {
 	// Their rows are deleted directly: with an external object cache the
 	// transient API no longer reaches rows written before the cache was
 	// enabled. Digests held in that cache expire within the cache lifetime.
-	foreach ( [ '_transient_revisions_digest_', '_transient_timeout_revisions_digest_' ] as $prefix ) {
+	// Test email locks are named after a user or a subscription, so they are
+	// found by prefix as well. Locks held in an external object cache expire
+	// within a minute.
+	$prefixes = [
+		'_transient_revisions_digest_',
+		'_transient_timeout_revisions_digest_',
+		'revisions_digest_test_user_',
+		'revisions_digest_test_sub_',
+	];
+
+	foreach ( $prefixes as $prefix ) {
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 		$rows = $wpdb->get_col(
 			$wpdb->prepare(

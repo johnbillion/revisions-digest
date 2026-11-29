@@ -67,3 +67,9 @@
 #revisions-digest-subscription-list.hidden {
 	display: none;
 }
+
+.subscription-owner {
+	margin-left: 5px;
+	color: #646970;
+	font-style: italic;
+}

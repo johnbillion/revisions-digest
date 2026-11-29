@@ -29,7 +29,7 @@ Only pages are included by default. Other post types can be added in the setting
 
 ## Who can see what
 
-The dashboard widget, RSS feed and REST endpoint are limited to users who can edit one of the post types in the digest: `edit_pages` for pages, `edit_posts` for posts, and the matching capability for a custom post type. Each user then only sees changes to posts they are allowed to edit. The capabilities can be changed with the `revisions_digest_view_capability` filter, which receives the list and can return a single capability to require instead:
+The dashboard widget, email subscriptions, RSS feed and REST endpoint are limited to users who can edit one of the post types in the digest: `edit_pages` for pages, `edit_posts` for posts, and the matching capability for a custom post type. Each user then only sees changes to posts they are allowed to edit. The capabilities can be changed with the `revisions_digest_view_capability` filter, which receives the list and can return a single capability to require instead:
 
 ```php
 add_filter( 'revisions_digest_view_capability', function () {
@@ -51,7 +51,7 @@ Custom code that shows a digest to a user should pass it through `Digest::filter
 | Channel | Where | Who can use it |
 | --- | --- | --- |
 | Dashboard widget | **Dashboard → Recent Changes** | Users who can edit the digest's post types, for the posts they can edit |
-| Email | Subscribe from the dashboard widget | Users who can edit posts |
+| Email | Subscribe from the dashboard widget | Users who can edit the digest's post types, for the posts they can edit |
 | RSS feed | `/feed/revisions-digest/` once enabled | Logged in users who can edit the digest's post types, for the posts they can edit |
 | REST API | `GET /wp-json/revisions-digest/v1/digest` | Logged in users who can edit the digest's post types, for the posts they can edit |
 | WP-CLI | `wp revisions-digest list` | Anyone with shell access |
@@ -63,7 +63,14 @@ The **Recent Changes** widget lists each changed post with a link to view it and
 
 ### Email
 
-The widget includes an **Email Subscriptions** form. Enter an address, pick daily, weekly or monthly, and the digest is emailed on that schedule. Each subscription can be edited, deleted or sent immediately with **Send Test**, and every email carries a one-click unsubscribe link.
+The widget includes an **Email Subscriptions** form. Pick daily, weekly or monthly, and the digest is emailed on that schedule. Each subscription can be edited, deleted or sent immediately with **Send Test**.
+
+- Digests go to your own account email address, and follow it if you change it. Administrators can subscribe any address, and can see and manage every subscription. They can change the frequency of another user's subscription, but not where it is sent.
+- Each digest covers the changes made since the previous one, going back at most three days, weeks or months for a daily, weekly or monthly subscription. It only includes posts the subscription's owner can edit.
+- Each user can have up to 5 subscriptions. Change the limit with the `revisions_digest_max_subscriptions_per_user` filter.
+- **Send Test** is limited to one email per minute, per user and per subscription. Change the wait with the `revisions_digest_test_email_throttle` filter.
+- Every email carries an unsubscribe link, which opens a page asking you to confirm. Scheduled digests also carry the headers mail clients use for one-click unsubscribe.
+- A subscription is paused while its owner cannot see the digest, and removed when the owner is deleted or removed from the site.
 
 Emails are sent by an hourly WP-Cron event, so delivery depends on WP-Cron running and on the site being able to send mail.
 

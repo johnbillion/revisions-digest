@@ -10,6 +10,9 @@ class Test_Subscriptions extends TestCase {
 	public function set_up(): void {
 		parent::set_up();
 		delete_option( 'revisions_digest_subscriptions' );
+
+		// Every subscription needs an owner. An administrator may subscribe any address.
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'administrator' ] ) );
 	}
 
 	public function test_add_subscription_returns_id() {

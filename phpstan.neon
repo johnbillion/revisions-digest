@@ -33,6 +33,14 @@ parameters:
 			path: includes/class-digest.php
 			reportUnmatched: false
 
+		# acquire_expiring_lock() interpolates $wpdb->options into its prepared queries for the
+		# same reason: the %i placeholder needs WordPress 6.2.
+		-
+			identifier: argument.type
+			message: '#Parameter \#1 \$query of method wpdb::prepare\(\) expects literal-string#'
+			path: revisions-digest.php
+			reportUnmatched: false
+
 		# The verify_subscription_ownership function uses wp_send_json_error() which never returns,
 		# so the nullable return type (?array) technically never returns null, but we keep it for documentation.
 		-

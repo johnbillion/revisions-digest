@@ -286,6 +286,34 @@ class Test_Hardening extends TestCase {
 		$this->assertSame( 'keep', get_option( '_transient_unrelated_plugin' ) );
 	}
 
+	/**
+	 * Test email locks are option rows named after a user or a subscription,
+	 * so they can only be found by prefix.
+	 */
+	public function test_uninstall_removes_test_email_locks(): void {
+		$user_id = self::factory()->user->create( [ 'role' => 'administrator' ] );
+
+		$this->assertSame( 0, \RevisionsDigest\claim_test_email_slot( 'sub_example', $user_id ) );
+
+		$user_lock         = 'revisions_digest_test_user_' . $user_id;
+		$subscription_lock = 'revisions_digest_test_sub_' . md5( 'sub_example' );
+		$this->assertNotFalse( get_option( $user_lock ) );
+		$this->assertNotFalse( get_option( $subscription_lock ) );
+		wp_cache_flush();
+
+		// An underscore is a wildcard in LIKE. Names that only match that way must survive.
+		add_option( 'revisions_digest_testXuser_1', 'keep', '', false );
+		add_option( 'unrelated_revisions_digest_test_user_1', 'keep', '', false );
+
+		$this->run_uninstall();
+		wp_cache_flush();
+
+		$this->assertFalse( get_option( $user_lock ) );
+		$this->assertFalse( get_option( $subscription_lock ) );
+		$this->assertSame( 'keep', get_option( 'revisions_digest_testXuser_1' ) );
+		$this->assertSame( 'keep', get_option( 'unrelated_revisions_digest_test_user_1' ) );
+	}
+
 	public function test_uninstall_removes_post_meta(): void {
 		$tracked = self::factory()->post->create( [ 'post_type' => 'page' ] );
 		$marked  = self::factory()->post->create( [ 'post_type' => 'page' ] );
@@ -335,6 +363,9 @@ class Test_Hardening extends TestCase {
 
 	public function test_subscriptions_option_is_not_autoloaded(): void {
 		delete_option( 'revisions_digest_subscriptions' );
+
+		// Every subscription needs an owner.
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'administrator' ] ) );
 
 		$id = \RevisionsDigest\add_email_subscription( [ 'email' => 'reader@example.org' ] );
 

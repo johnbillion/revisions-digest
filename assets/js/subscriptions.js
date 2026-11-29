@@ -13,6 +13,8 @@
 	const ajaxurl = revisionsDigestSubscriptions.ajaxurl;
 	const frequencyLabels = revisionsDigestSubscriptions.frequencyLabels;
 	const i18n = revisionsDigestSubscriptions.i18n;
+	// Set when the user may only subscribe their own address.
+	const lockedEmail = revisionsDigestSubscriptions.lockedEmail || '';
 
 	function showMessage(container, message, type) {
 		let msgEl = container.querySelector('.revisions-digest-message');
@@ -176,7 +178,7 @@
 			link.onclick = function (e) {
 				e.preventDefault();
 				const id = this.getAttribute('data-id');
-				const email = this.getAttribute('data-email');
+				const email = lockedEmail || this.getAttribute('data-email');
 				const frequency = this.getAttribute('data-frequency');
 
 				document.getElementById('edit-subscription-id').value = id;
@@ -210,7 +212,10 @@
 			formData.append('action', 'revisions_digest_update_subscription');
 			formData.append('nonce', nonce);
 			formData.append('id', id);
-			formData.append('email', email);
+			// A locked address is resolved by the server, so do not submit it.
+			if (!lockedEmail) {
+				formData.append('email', email);
+			}
 			formData.append('frequency', frequency);
 
 			fetch(ajaxurl, {
@@ -222,26 +227,31 @@
 				})
 				.then(function (data) {
 					if (data.success) {
+						// Show the values the server stored.
+						const storedEmail = data.data.email || email;
+						const storedFrequency =
+							data.data.frequency || frequency;
 						const li = document.querySelector(
 							'li[data-id="' + id + '"]'
 						);
 						if (li) {
 							li.querySelector(
 								'.subscription-email'
-							).textContent = email;
+							).textContent = storedEmail;
 							li.querySelector(
 								'.subscription-frequency'
 							).textContent =
 								'(' +
-								(frequencyLabels[frequency] || frequency) +
+								(frequencyLabels[storedFrequency] ||
+									storedFrequency) +
 								')';
 							li.querySelector('.edit-subscription').setAttribute(
 								'data-email',
-								email
+								storedEmail
 							);
 							li.querySelector('.edit-subscription').setAttribute(
 								'data-frequency',
-								frequency
+								storedFrequency
 							);
 						}
 						document.getElementById(

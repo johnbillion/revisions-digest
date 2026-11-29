@@ -23,7 +23,7 @@ For the chosen period (day, week or month) a digest lists:
 = Ways to read a digest =
 
 * **Dashboard widget** - a Recent Changes widget with expandable diffs and Today, This Week and This Month views, for users who can edit the content in the digest.
-* **Email** - subscribe to a daily, weekly or monthly email from the widget. Every email has a one-click unsubscribe link.
+* **Email** - subscribe to a daily, weekly or monthly email from the widget. Every email has an unsubscribe link.
 * **RSS feed** - an optional feed for logged in users who can edit the content in the digest.
 * **REST API** - `GET /wp-json/revisions-digest/v1/digest` for users who can edit the content in the digest.
 * **WP-CLI** - `wp revisions-digest list` with table, JSON, CSV and YAML output.
@@ -62,13 +62,17 @@ Digests are cached for up to an hour and refreshed when content is saved, so che
 
 = Who can see the digest? =
 
-The dashboard widget, RSS feed and REST API need a user who can edit one of the post types in the digest, eg. pages when the digest covers pages. Each user then only sees changes to posts they are allowed to edit. Developers can change the required capabilities with the `revisions_digest_view_capability` filter. Email subscriptions need a user who can edit posts.
+The dashboard widget, email subscriptions, RSS feed and REST API need a user who can edit one of the post types in the digest, eg. pages when the digest covers pages. Each user then only sees changes to posts they are allowed to edit. Developers can change the required capabilities with the `revisions_digest_view_capability` filter.
 
 Password protected posts, autosaves, changes made before a post became public and trashed posts that were never published are left out of every digest, including emails and webhooks.
 
+= Who can receive the digest by email? =
+
+Users who can see the digest can subscribe their own account email address, up to 5 subscriptions each, and the digest follows that address if they change it. An email only includes changes to posts the subscription's owner can edit. Administrators can subscribe any address, and can see and manage every subscription. They can change the frequency of another user's subscription, but not where it is sent. A subscription is paused while its owner cannot see the digest, and removed when the owner is deleted or removed from the site. The unsubscribe link in each email opens a page asking you to confirm.
+
 = Emails are not arriving. What should I check? =
 
-Emails are sent by an hourly WP-Cron event using `wp_mail()`. Make sure WP-Cron is running and that the site can send email. Use Send Test next to a subscription in the widget to check delivery.
+Emails are sent by an hourly WP-Cron event using `wp_mail()`. Make sure WP-Cron is running and that the site can send email. Use Send Test next to a subscription in the widget to check delivery. By default Send Test is limited to one email per minute, for each user and for each subscription.
 
 = A webhook is not being delivered. What should I check? =
 
