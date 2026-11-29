@@ -73,3 +73,41 @@
 	color: #646970;
 	font-style: italic;
 }
+
+.revisions-digest-scope {
+	margin: 0 0 1em;
+}
+
+.revisions-digest-scope summary {
+	cursor: pointer;
+	color: #2271b1;
+}
+
+.revisions-digest-scope fieldset {
+	margin: 0.5em 0;
+}
+
+.revisions-digest-scope legend {
+	font-weight: 600;
+}
+
+.revisions-digest-scope fieldset label {
+	display: inline-block;
+	width: auto;
+	margin-right: 1em;
+}
+
+.revisions-digest-scope input[type="text"],
+.revisions-digest-scope select[multiple] {
+	width: 200px;
+	vertical-align: top;
+}
+
+.revisions-digest-scope .description {
+	display: block;
+}
+
+.subscription-scope {
+	margin-left: 5px;
+	color: #646970;
+}

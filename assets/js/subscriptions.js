@@ -38,6 +38,66 @@
 		return div.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#039;');
 	}
 
+	// Add the scope fields of a form to the request.
+	function appendScope(form, formData) {
+		if (!form.querySelector('input[name="scope_fields"]')) {
+			return;
+		}
+		formData.append('scope_fields', '1');
+		form.querySelectorAll('input[name="post_types[]"]:checked').forEach(
+			function (input) {
+				formData.append('post_types[]', input.value);
+			}
+		);
+		const authors = form.querySelector('select[name="authors[]"]');
+		if (authors) {
+			Array.prototype.forEach.call(
+				authors.selectedOptions,
+				function (option) {
+					formData.append('authors[]', option.value);
+				}
+			);
+		}
+		['post_ids', 'term_ids'].forEach(function (name) {
+			const input = form.querySelector('input[name="' + name + '"]');
+			if (input) {
+				formData.append(name, input.value);
+			}
+		});
+	}
+
+	// Fill the scope fields of a form from a stored scope.
+	function fillScope(form, scope) {
+		scope = scope || {};
+		const postTypes = scope.post_types || [];
+		const authorIds = (scope.authors || []).map(String);
+		form.querySelectorAll('input[name="post_types[]"]').forEach(
+			function (input) {
+				input.checked = postTypes.indexOf(input.value) !== -1;
+			}
+		);
+		const authors = form.querySelector('select[name="authors[]"]');
+		if (authors) {
+			Array.prototype.forEach.call(authors.options, function (option) {
+				option.selected = authorIds.indexOf(option.value) !== -1;
+			});
+		}
+		['post_ids', 'term_ids'].forEach(function (name) {
+			const input = form.querySelector('input[name="' + name + '"]');
+			if (input) {
+				input.value = (scope[name] || []).join(', ');
+			}
+		});
+		const details = form.querySelector('.revisions-digest-scope');
+		if (details) {
+			details.open =
+				postTypes.length > 0 ||
+				authorIds.length > 0 ||
+				(scope.post_ids || []).length > 0 ||
+				(scope.term_ids || []).length > 0;
+		}
+	}
+
 	// Add subscription form.
 	const addForm = document.getElementById(
 		'revisions-digest-add-subscription'
@@ -57,6 +117,7 @@
 			formData.append('nonce', nonce);
 			formData.append('email', email);
 			formData.append('frequency', frequency);
+			appendScope(addForm, formData);
 
 			fetch(ajaxurl, {
 				method: 'POST',
@@ -68,6 +129,7 @@
 				.then(function (data) {
 					if (data.success) {
 						showMessage(addForm, data.data.message, 'success');
+						fillScope(addForm, {});
 						let list = document.getElementById(
 							'revisions-digest-subscription-list'
 						);
@@ -92,6 +154,9 @@
 									data.data.frequency
 							) +
 							')</span> ' +
+							'<span class="subscription-scope">' +
+							escapeHtml(data.data.scope_summary || '') +
+							'</span> ' +
 							'<span class="subscription-actions">' +
 							'<a href="#" class="edit-subscription" data-id="' +
 							escapeHtml(data.data.id) +
@@ -99,6 +164,8 @@
 							escapeHtml(data.data.email) +
 							'" data-frequency="' +
 							escapeHtml(data.data.frequency) +
+							'" data-scope="' +
+							escapeHtml(JSON.stringify(data.data.scope || {})) +
 							'">' +
 							escapeHtml(i18n.edit) +
 							'</a> | ' +
@@ -186,6 +253,16 @@
 					email;
 				document.getElementById('edit-subscription-frequency').value =
 					frequency;
+				let scope = {};
+				try {
+					scope = JSON.parse(this.getAttribute('data-scope') || '{}');
+				} catch (err) {
+					scope = {};
+				}
+				fillScope(
+					document.getElementById('revisions-digest-edit-form'),
+					scope
+				);
 
 				const modal = document.getElementById(
 					'revisions-digest-edit-modal'
@@ -217,6 +294,7 @@
 				formData.append('email', email);
 			}
 			formData.append('frequency', frequency);
+			appendScope(editForm, formData);
 
 			fetch(ajaxurl, {
 				method: 'POST',
@@ -253,6 +331,17 @@
 								'data-frequency',
 								storedFrequency
 							);
+							li.querySelector('.edit-subscription').setAttribute(
+								'data-scope',
+								JSON.stringify(data.data.scope || {})
+							);
+							const scopeEl = li.querySelector(
+								'.subscription-scope'
+							);
+							if (scopeEl) {
+								scopeEl.textContent =
+									data.data.scope_summary || '';
+							}
 						}
 						document.getElementById(
 							'revisions-digest-edit-modal'

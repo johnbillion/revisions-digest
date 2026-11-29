@@ -54,6 +54,9 @@ const VERSION = '1.0.0';
 require_once __DIR__ . '/includes/class-block-diff.php';
 require_once __DIR__ . '/includes/class-digest.php';
 
+// Include the per-subscription scope helpers.
+require_once __DIR__ . '/includes/subscription-scope.php';
+
 // Include the REST controller class.
 require_once __DIR__ . '/includes/class-rest-controller.php';
 
@@ -722,6 +725,7 @@ function render_subscription_form( string $default_email, string $nonce ): void 
 				<option value="monthly"><?php esc_html_e( 'Monthly', 'revisions-digest' ); ?></option>
 			</select>
 		</p>
+		<?php render_subscription_scope_fields( 'revisions-digest' ); ?>
 		<p>
 			<button type="submit" class="button button-primary"><?php esc_html_e( 'Subscribe', 'revisions-digest' ); ?></button>
 		</p>
@@ -754,11 +758,12 @@ function render_subscription_list( array $subscriptions, string $nonce ): void {
 				<li data-id="<?php echo esc_attr( $id ); ?>">
 					<span class="subscription-email"><?php echo esc_html( get_subscription_recipient( $subscription ) ); ?></span>
 					<span class="subscription-frequency">(<?php echo esc_html( $frequency_labels[ $subscription['frequency'] ] ?? $subscription['frequency'] ); ?>)</span>
+					<span class="subscription-scope"><?php echo esc_html( get_subscription_scope_summary( $subscription ) ); ?></span>
 					<?php if ( get_subscription_owner_id( $subscription ) !== $current_user_id ) : ?>
 						<span class="subscription-owner"><?php echo esc_html( get_subscription_owner_label( $subscription ) ); ?></span>
 					<?php endif; ?>
 					<span class="subscription-actions">
-						<a href="#" class="edit-subscription" data-id="<?php echo esc_attr( $id ); ?>" data-email="<?php echo esc_attr( get_subscription_recipient( $subscription ) ); ?>" data-frequency="<?php echo esc_attr( $subscription['frequency'] ); ?>"><?php esc_html_e( 'Edit', 'revisions-digest' ); ?></a>
+						<a href="#" class="edit-subscription" data-id="<?php echo esc_attr( $id ); ?>" data-email="<?php echo esc_attr( get_subscription_recipient( $subscription ) ); ?>" data-frequency="<?php echo esc_attr( $subscription['frequency'] ); ?>" data-scope="<?php echo esc_attr( (string) wp_json_encode( get_subscription_scope( $subscription ) ) ); ?>"><?php esc_html_e( 'Edit', 'revisions-digest' ); ?></a>
 						|
 						<a href="#" class="delete-subscription" data-id="<?php echo esc_attr( $id ); ?>"><?php esc_html_e( 'Delete', 'revisions-digest' ); ?></a>
 						|
@@ -787,6 +792,7 @@ function render_subscription_list( array $subscriptions, string $nonce ): void {
 					<option value="monthly"><?php esc_html_e( 'Monthly', 'revisions-digest' ); ?></option>
 				</select>
 			</p>
+			<?php render_subscription_scope_fields( 'edit-subscription' ); ?>
 			<p>
 				<button type="submit" class="button button-primary"><?php esc_html_e( 'Update', 'revisions-digest' ); ?></button>
 				<button type="button" class="button cancel-edit"><?php esc_html_e( 'Cancel', 'revisions-digest' ); ?></button>
@@ -956,7 +962,9 @@ function get_subscription( string $id ): ?array {
  *
  *     @type string $email      The email address.
  *     @type string $frequency  The frequency (daily, weekly, monthly).
- *     @type array  $post_types The post types to include.
+ *     @type array  $scope      Optional. Narrows the digest, see sanitize_subscription_scope().
+ *                              Empty parts fall back to the site-wide settings. Since 1.2.0.
+ *     @type array  $post_types Optional. Shorthand for the scope's post types.
  *     @type int    $user_id    The ID of the user who owns the subscription. Defaults to the
  *                              current user. Code that runs without a logged-in user, such as
  *                              WP-CLI, must pass it.
@@ -981,7 +989,14 @@ function add_email_subscription( array $data ) {
 		return $allowed;
 	}
 
-	$post_types = $data['post_types'] ?? [ 'page' ];
+	$scope = $data['scope'] ?? [];
+	if ( isset( $data['post_types'] ) && is_array( $scope ) ) {
+		$scope['post_types'] = $data['post_types'];
+	}
+	$scope = sanitize_subscription_scope( $scope, $user_id );
+	if ( is_wp_error( $scope ) ) {
+		return $scope;
+	}
 
 	if ( count( get_user_subscription_ids( $user_id ) ) >= get_max_subscriptions_per_user( $user_id ) ) {
 		return new WP_Error( 'subscription_limit', __( 'You have reached the maximum number of subscriptions.', 'revisions-digest' ) );
@@ -991,12 +1006,12 @@ function add_email_subscription( array $data ) {
 	$id            = 'sub_' . wp_generate_password( 12, false );
 
 	$subscriptions[ $id ] = [
-		'email'      => $email,
-		'frequency'  => $frequency,
-		'post_types' => $post_types,
-		'created'    => time(),
-		'last_sent'  => 0,
-		'user_id'    => $user_id,
+		'email'     => $email,
+		'frequency' => $frequency,
+		'scope'     => $scope,
+		'created'   => time(),
+		'last_sent' => 0,
+		'user_id'   => $user_id,
 	];
 
 	if ( ! update_option( 'revisions_digest_subscriptions', $subscriptions, false ) ) {
@@ -1044,8 +1059,21 @@ function update_email_subscription( string $id, array $data ) {
 		}
 	}
 
-	if ( isset( $data['post_types'] ) ) {
-		$subscriptions[ $id ]['post_types'] = array_map( 'sanitize_text_field', $data['post_types'] );
+	if ( isset( $data['scope'] ) || isset( $data['post_types'] ) ) {
+		$scope = $data['scope'] ?? get_subscription_scope( $subscriptions[ $id ] );
+		if ( isset( $data['post_types'] ) && is_array( $scope ) ) {
+			$scope['post_types'] = $data['post_types'];
+		}
+
+		$scope = sanitize_subscription_scope( $scope, get_subscription_owner_id( $subscriptions[ $id ] ), get_subscription_scope( $subscriptions[ $id ] ) );
+		if ( is_wp_error( $scope ) ) {
+			return $scope;
+		}
+
+		$subscriptions[ $id ]['scope'] = $scope;
+
+		// Before 1.2.0 every subscription stored the default post types here, unused.
+		unset( $subscriptions[ $id ]['post_types'] );
 	}
 
 	if ( isset( $data['last_sent'] ) ) {
@@ -2157,15 +2185,17 @@ function get_digest_changes_for_timeframe( string $timeframe ): array {
  *
  * @since 1.0.0
  * @since 1.1.0 Added the `$omitted` parameter.
+ * @since 1.2.0 Added the `$scope` parameter.
  *
- * @param int  $timestamp The Unix timestamp the digest starts at.
- * @param bool $use_cache Optional. Whether to read and write the digest cache. Default true.
- * @param int  $omitted   Optional. Set to the number of changes left out of the digest,
- *                        from Digest::get_omitted_count(). Passed by reference.
+ * @param int          $timestamp The Unix timestamp the digest starts at.
+ * @param bool         $use_cache Optional. Whether to read and write the digest cache. Default true.
+ * @param int          $omitted   Optional. Set to the number of changes left out of the digest,
+ *                                from Digest::get_omitted_count(). Passed by reference.
+ * @param array<mixed> $scope     Optional. Narrows the digest, see Digest::normalize_scope().
  * @return array<int|string, mixed> Array of changes.
  */
-function get_digest_changes_since( int $timestamp, bool $use_cache = true, int &$omitted = 0 ): array {
-	$digest = new Digest( Digest::PERIOD_WEEK, Digest::GROUP_BY_POST, $timestamp );
+function get_digest_changes_since( int $timestamp, bool $use_cache = true, int &$omitted = 0, array $scope = [] ): array {
+	$digest = new Digest( Digest::PERIOD_WEEK, Digest::GROUP_BY_POST, $timestamp, $scope );
 
 	if ( ! $use_cache ) {
 		add_filter( 'revisions_digest_cache_ttl', '__return_zero', PHP_INT_MAX );
@@ -2184,11 +2214,13 @@ function get_digest_changes_since( int $timestamp, bool $use_cache = true, int &
 /**
  * Get the changes to email for a subscription.
  *
- * The digest is narrowed to the posts the subscription's owner can edit, so an
- * email never shows more than its owner sees in the dashboard widget.
+ * The digest is narrowed to the subscription's scope and to the posts the
+ * subscription's owner can edit, so an email never shows more than its owner
+ * sees in the dashboard widget.
  *
  * @since 1.0.0
  * @since 1.1.0 Added the `$omitted` parameter.
+ * @since 1.2.0 Applies the subscription's scope.
  *
  * @param array<mixed> $subscription The subscription data.
  * @param int          $timestamp    The Unix timestamp the digest starts at.
@@ -2198,7 +2230,9 @@ function get_digest_changes_since( int $timestamp, bool $use_cache = true, int &
  * @return array<int|string, mixed> Array of changes.
  */
 function get_subscription_changes( array $subscription, int $timestamp, bool $use_cache = true, int &$omitted = 0 ): array {
-	return Digest::filter_for_user( get_digest_changes_since( $timestamp, $use_cache, $omitted ), get_subscription_owner_id( $subscription ) );
+	$changes = get_digest_changes_since( $timestamp, $use_cache, $omitted, get_subscription_digest_scope( $subscription ) );
+
+	return Digest::filter_for_user( $changes, get_subscription_owner_id( $subscription ) );
 }
 
 /**
@@ -2547,10 +2581,14 @@ add_action(
 		$email     = isset( $_POST['email'] ) ? sanitize_email( wp_unslash( $_POST['email'] ) ) : '';
 		$frequency = isset( $_POST['frequency'] ) ? sanitize_text_field( wp_unslash( $_POST['frequency'] ) ) : 'weekly';
 
+		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Validated by sanitize_subscription_scope().
+		$scope = get_submitted_subscription_scope( wp_unslash( $_POST ) );
+
 		$result = add_email_subscription(
 			[
 				'email'     => $email,
 				'frequency' => $frequency,
+				'scope'     => $scope ?? [],
 			]
 		);
 
@@ -2565,12 +2603,13 @@ add_action(
 		}
 
 		wp_send_json_success(
-			[
-				'message'   => __( 'Subscription added successfully.', 'revisions-digest' ),
-				'id'        => $result,
-				'email'     => get_subscription_recipient( $stored ),
-				'frequency' => $stored['frequency'] ?? '',
-			]
+			array_merge(
+				[
+					'message' => __( 'Subscription added successfully.', 'revisions-digest' ),
+					'id'      => $result,
+				],
+				get_subscription_response_fields( $stored )
+			)
 		);
 	}
 );
@@ -2619,6 +2658,12 @@ add_action(
 			$data['frequency'] = $frequency;
 		}
 
+		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Validated by sanitize_subscription_scope().
+		$scope = get_submitted_subscription_scope( wp_unslash( $_POST ) );
+		if ( null !== $scope ) {
+			$data['scope'] = keep_hidden_scope_values( $scope, get_subscription_scope( get_subscription( $id ) ), get_current_user_id() );
+		}
+
 		$result = update_email_subscription( $id, $data );
 
 		if ( is_wp_error( $result ) ) {
@@ -2629,12 +2674,13 @@ add_action(
 		$stored = get_subscription( $id ) ?? [];
 
 		wp_send_json_success(
-			[
-				'message'   => __( 'Subscription updated successfully.', 'revisions-digest' ),
-				'id'        => $id,
-				'email'     => get_subscription_recipient( $stored ),
-				'frequency' => $stored['frequency'] ?? '',
-			]
+			array_merge(
+				[
+					'message' => __( 'Subscription updated successfully.', 'revisions-digest' ),
+					'id'      => $id,
+				],
+				get_subscription_response_fields( $stored )
+			)
 		);
 	}
 );

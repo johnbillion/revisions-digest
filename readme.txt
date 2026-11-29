@@ -23,7 +23,7 @@ For the chosen period (day, week or month) a digest lists:
 = Ways to read a digest =
 
 * **Dashboard widget** - a Recent Changes widget with expandable diffs, the number of lines added and removed for each edit, and Today, This Week and This Month views, for users who can edit the content in the digest.
-* **Email** - subscribe to a daily, weekly or monthly email from the widget. Every email has an unsubscribe link.
+* **Email** - subscribe to a daily, weekly or monthly email from the widget, for all tracked content or only some content types, authors, posts or terms. Every email has an unsubscribe link.
 * **RSS feed** - an optional feed for logged in users who can edit the content in the digest.
 * **REST API** - `GET /wp-json/revisions-digest/v1/digest` for users who can edit the content in the digest.
 * **WP-CLI** - `wp revisions-digest list` with table, JSON, CSV and YAML output.
@@ -90,6 +90,10 @@ The last failed delivery for each URL is shown under the Webhooks setting on Set
 
 Yes. Add post IDs or term IDs to the watch list under Settings > Reading and the digest only includes those posts and any post in those terms.
 
+= Can an email subscription cover only some content? =
+
+Yes. When adding or editing a subscription in the widget, open "Limit what this subscription includes" and pick content types, authors, or post and term IDs to watch. Parts left empty use the site-wide settings. A subscription can only narrow the content types set under Settings > Reading, and still only includes posts its owner can edit.
+
 = Does the plugin send data anywhere? =
 
 Only to the webhook URLs you add yourself, and to the email addresses that subscribe. Nothing is sent by default.
@@ -103,6 +107,7 @@ Only to the webhook URLs you add yourself, and to the email addresses that subsc
 
 = 1.2.0 =
 
+* Each email subscription can choose its own scope: content types, authors, and watched posts and terms. Subscriptions with no scope keep using the site-wide settings.
 * Show block-aware diffs: changed text without block markup, attribute changes in words, and added, removed and moved blocks. Classic content keeps the line diff. Turn it off with the `revisions_digest_block_diffs` filter.
 * Add `diff_format` to REST API changes.
 
