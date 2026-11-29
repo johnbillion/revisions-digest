@@ -263,6 +263,9 @@ class Test_Abilities extends TestCase {
 		$result = $this->run_ability( $input );
 		$rest   = $this->rest( 'GET', '/revisions-digest/v1/digest', $input + [ 'per_page' => 100 ] )->get_data();
 
+		// The REST response adds fields for the Content Changes screen that the ability does not take.
+		unset( $rest['split_view'], $rest['authors'] );
+
 		$this->assertCount( 2, $result['changes'] );
 		$this->assertSame( $rest, $result );
 	}
@@ -329,6 +332,7 @@ class Test_Abilities extends TestCase {
 
 		$result = $this->run_ability();
 		$rest   = $this->rest( 'GET', '/revisions-digest/v1/digest', [ 'per_page' => 100 ] )->get_data();
+		unset( $rest['split_view'], $rest['authors'] );
 
 		remove_filter( 'revisions_digest_max_posts', $limit );
 

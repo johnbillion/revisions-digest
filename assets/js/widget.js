@@ -84,6 +84,14 @@
 		if (activeButton) {
 			activeButton.classList.add('active');
 		}
+
+		// The full-page screen opens on the period the widget shows.
+		const viewAll = widget.querySelector('.revisions-digest-view-all a');
+		if (viewAll) {
+			const url = new URL(viewAll.href);
+			url.searchParams.set('period', period);
+			viewAll.href = url.toString();
+		}
 	}
 
 	/**

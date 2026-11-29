@@ -1,0 +1,185 @@
+/**
+ * Revisions Digest full-page screen styles.
+ *
+ * Diff tables use core's revisions screen styles; these only lay out the page.
+ *
+ * @package revisions-digest
+ */
+
+.revisions-digest-screen-filters {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-end;
+	gap: 16px 24px;
+	margin: 16px 0 24px;
+}
+
+.revisions-digest-screen-filters .components-base-control {
+	min-width: 180px;
+}
+
+/* Line the toggle up with the bottom of the selects. */
+.revisions-digest-screen-filters .components-toggle-control {
+	align-self: center;
+	padding-top: 24px;
+}
+
+.revisions-digest-screen-summary {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-height: 36px;
+}
+
+.revisions-digest-screen-summary h2 {
+	margin: 0;
+}
+
+.revisions-digest-screen-summary h2:focus {
+	outline: 2px solid var(--wp-admin-theme-color, #2271b1);
+	outline-offset: 2px;
+}
+
+.revisions-digest-screen-summary .components-spinner {
+	margin: 0;
+}
+
+.revisions-digest-screen-group {
+	margin: 24px 0 8px;
+	font-size: 1.1em;
+}
+
+.revisions-digest-screen-entry {
+	margin: 12px 0;
+}
+
+.revisions-digest-screen-results[aria-busy="true"] .revisions-digest-screen-entry {
+	opacity: 0.6;
+}
+
+/* Doubled class so it wins over the component's own header styles. */
+.revisions-digest-screen-entry-head.revisions-digest-screen-entry-head {
+	flex-wrap: wrap;
+	gap: 8px;
+}
+
+/* Let the title and meta take the row, and the buttons wrap under them on narrow screens. */
+.revisions-digest-screen-entry-header {
+	flex: 1 1 16em;
+	min-width: 0;
+	overflow-wrap: break-word;
+}
+
+.revisions-digest-screen-entry-title {
+	margin: 0;
+	font-size: 1.15em;
+}
+
+.revisions-digest-screen-entry-title a {
+	text-decoration: none;
+}
+
+.revisions-digest-screen-meta {
+	margin: 4px 0 0;
+	color: #646970;
+}
+
+/* The second content line adds empty alt text, so the separator is not announced. */
+.revisions-digest-screen-meta .revisions-digest-time::before {
+	content: "\00b7";
+	content: "\00b7" / "";
+	margin: 0 4px;
+}
+
+.revisions-digest-screen-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+
+.revisions-digest-screen-diff + .revisions-digest-screen-diff {
+	margin-top: 16px;
+}
+
+.revisions-digest-screen-diff h4,
+.revisions-digest-screen-diff h5 {
+	margin: 0 0 8px;
+	font-size: 13px;
+	color: #50575e;
+}
+
+.revisions-digest-screen-diff table.diff .diff-sub-title th {
+	padding-left: 0.5em;
+	font-family: inherit;
+	font-size: 13px;
+	text-align: left;
+	color: #50575e;
+}
+
+.revisions-digest-screen-diff table.diff td {
+	font-size: 13px;
+}
+
+.revisions-digest-status {
+	margin: 0;
+	color: #646970;
+}
+
+.revisions-digest-screen-pagination {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 4px;
+	margin: 16px 0;
+}
+
+.revisions-digest-screen-page-of {
+	margin: 0 8px;
+}
+
+@media screen and (max-width: 782px) {
+
+	.revisions-digest-screen-filters .components-base-control {
+		flex: 1 1 100%;
+	}
+
+	.revisions-digest-screen-filters .components-toggle-control {
+		padding-top: 0;
+	}
+}
+
+.revisions-digest-screen-omitted.revisions-digest-screen-omitted {
+	margin: 8px 0 0;
+}
+
+/* Block diff: a heading row per changed block, then notes and text lines. */
+.revisions-digest-screen-diff table.diff .revisions-digest-block-heading,
+.revisions-digest-screen-diff table.diff .revisions-digest-block-note {
+	font-family: inherit;
+}
+
+.revisions-digest-screen-diff table.diff .revisions-digest-block-heading {
+	padding: 6px 8px;
+	text-align: left;
+	background: #f0f0f1;
+	font-weight: 600;
+}
+
+.revisions-digest-screen-diff table.diff tr + .revisions-digest-block-change .revisions-digest-block-heading {
+	border-top: 8px solid #fff;
+}
+
+.revisions-digest-screen-diff table.diff .revisions-digest-block-note {
+	padding-left: 8px;
+	color: #50575e;
+	font-style: italic;
+}
+
+/* AI-generated summary of a change */
+.revisions-digest-screen-entry .revisions-digest-ai-summary {
+	margin: 0 0 16px;
+	padding: 6px 10px;
+	background: #f0f6fc;
+	border-left: 4px solid #72aee6;
+	color: #1d2327;
+}

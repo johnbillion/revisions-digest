@@ -63,6 +63,11 @@ require_once __DIR__ . '/includes/subscription-scope.php';
 // Include the REST controller class.
 require_once __DIR__ . '/includes/class-rest-controller.php';
 
+// Include and register the full-page digest screen.
+require_once __DIR__ . '/includes/class-digest-screen.php';
+
+Digest_Screen::register();
+
 // Include the optional AI summaries, off unless an administrator turns them on.
 require_once __DIR__ . '/includes/class-ai-summaries.php';
 
@@ -367,6 +372,12 @@ function widget( $no_idea, array $meta_box ): void {
 			render_widget_content( $shown, count( $changes ) - count( $shown ) + $digest->get_omitted_count() );
 			?>
 		</div>
+
+		<p class="revisions-digest-view-all">
+			<a href="<?php echo esc_url( Digest_Screen::get_url( [ 'period' => get_configured_period() ] ) ); ?>">
+				<?php esc_html_e( 'View all changes', 'revisions-digest' ); ?>
+			</a>
+		</p>
 	</div>
 	<?php
 }

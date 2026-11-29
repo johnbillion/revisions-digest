@@ -310,12 +310,14 @@ class Test_REST_Controller extends TestCase {
 
 	/**
 	 * The item format before it moved into Change_Formatter, kept here to
-	 * prove the REST output did not change.
+	 * prove the REST output did not change. Includes the `post_type` and
+	 * `group_label` fields the Content Changes screen added.
 	 *
-	 * @param array<string, mixed> $change A flattened change.
+	 * @param array<string, mixed> $change   A flattened change.
+	 * @param string               $group_by How the changes are grouped.
 	 * @return array<string, mixed>
 	 */
-	private function legacy_format( array $change ): array {
+	private function legacy_format( array $change, string $group_by = Digest::GROUP_BY_POST ): array {
 		$diffstat = \RevisionsDigest\get_change_diffstat( $change );
 		$authors  = array_filter(
 			array_map(
@@ -342,6 +344,7 @@ class Test_REST_Controller extends TestCase {
 			'post_id'          => $change['post_id'],
 			'type'             => $change['type'] ?? 'modified',
 			'post_title'       => get_the_title( $change['post_id'] ),
+			'post_type'        => get_post_type( $change['post_id'] ),
 			'post_url'         => false === $post_url ? null : $post_url,
 			'edit_url'         => get_edit_post_link( $change['post_id'], 'raw' ),
 			'revision_url'     => '' === $revision_url ? null : $revision_url,
@@ -357,7 +360,8 @@ class Test_REST_Controller extends TestCase {
 		];
 
 		if ( isset( $change['group'] ) ) {
-			$item['group'] = $change['group'];
+			$item['group']       = $change['group'];
+			$item['group_label'] = Change_Formatter::get_group_label( $group_by, $change['group'] );
 		}
 
 		return $item;
@@ -385,7 +389,9 @@ class Test_REST_Controller extends TestCase {
 
 		$digest   = new Digest( Digest::PERIOD_WEEK, $group_by );
 		$expected = array_map(
-			[ $this, 'legacy_format' ],
+			function ( array $change ) use ( $group_by ): array {
+				return $this->legacy_format( $change, $group_by );
+			},
 			Change_Formatter::flatten( Digest::filter_for_user( $digest->get_changes() ) )
 		);
 
@@ -420,6 +426,7 @@ class Test_REST_Controller extends TestCase {
 				'post_id',
 				'type',
 				'post_title',
+				'post_type',
 				'post_url',
 				'edit_url',
 				'revision_url',

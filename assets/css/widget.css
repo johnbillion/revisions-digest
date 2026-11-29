@@ -224,3 +224,9 @@
 	border-left: 4px solid #72aee6;
 	color: #1d2327;
 }
+
+/* Link to the full-page screen */
+.revisions-digest-view-all {
+	margin: 16px 0 0;
+	text-align: right;
+}

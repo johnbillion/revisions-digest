@@ -90,10 +90,13 @@ class REST_Controller extends WP_REST_Controller {
 	 * @return WP_REST_Response Response object.
 	 */
 	public function get_items( $request ): WP_REST_Response {
-		$period   = $request->get_param( 'period' );
-		$group_by = $request->get_param( 'group_by' );
-		$page     = (int) $request->get_param( 'page' );
-		$per_page = (int) $request->get_param( 'per_page' );
+		$period     = $request->get_param( 'period' );
+		$group_by   = $request->get_param( 'group_by' );
+		$page       = (int) $request->get_param( 'page' );
+		$per_page   = (int) $request->get_param( 'per_page' );
+		$post_types = array_values( array_filter( (array) $request->get_param( 'post_type' ), 'is_string' ) );
+		$author_ids = array_values( array_filter( array_map( 'absint', (array) $request->get_param( 'author' ) ) ) );
+		$split_view = (bool) $request->get_param( 'split_view' );
 
 		$digest      = new Digest( $period, $group_by );
 		$all_changes = Digest::filter_for_user( $digest->get_changes() );
@@ -101,21 +104,40 @@ class REST_Controller extends WP_REST_Controller {
 		// Flatten grouped results into a flat list for pagination.
 		$flat_changes = Change_Formatter::flatten( $all_changes );
 
+		// Collected before the filters apply, so the author choices stay put once one is picked.
+		$period_authors = $this->get_authors_for_response( $flat_changes );
+
+		$flat_changes = $this->filter_changes( $flat_changes, $post_types, $author_ids );
+
 		$total   = count( $flat_changes );
 		$pages   = (int) ceil( $total / $per_page );
 		$offset  = ( $page - 1 ) * $per_page;
 		$changes = array_slice( $flat_changes, $offset, $per_page );
 
-		$response_data = Change_Formatter::format_all( $changes );
+		$response_data = [];
+
+		foreach ( $changes as $change ) {
+			$item = Change_Formatter::format( $change, $group_by );
+
+			// Only the page being returned is rendered again, not the whole period.
+			$diffs = $split_view ? $digest->render_change_diffs( $change, true ) : null;
+			if ( null !== $diffs ) {
+				$item = array_merge( $item, $diffs );
+			}
+
+			$response_data[] = $item;
+		}
 
 		$response = new WP_REST_Response(
 			[
-				'period'   => $period,
-				'group_by' => $group_by,
-				'changes'  => $response_data,
-				'count'    => count( $response_data ),
-				'total'    => $total,
-				'omitted'  => $digest->get_omitted_count(),
+				'period'     => $period,
+				'group_by'   => $group_by,
+				'split_view' => $split_view,
+				'changes'    => $response_data,
+				'count'      => count( $response_data ),
+				'total'      => $total,
+				'omitted'    => $digest->get_omitted_count(),
+				'authors'    => $period_authors,
 			],
 			200
 		);
@@ -124,6 +146,74 @@ class REST_Controller extends WP_REST_Controller {
 		$response->header( 'X-WP-TotalPages', (string) $pages );
 
 		return $response;
+	}
+
+	/**
+	 * Keep the changes that match the requested post types and authors.
+	 *
+	 * An empty list for either filter leaves that filter off. A change matches
+	 * the author filter when any one of its authors was asked for.
+	 *
+	 * @since 1.2.0
+	 *
+	 * @param array<int, array<mixed>> $changes    Flat list of change entries.
+	 * @param string[]                 $post_types Post types to keep.
+	 * @param int[]                    $author_ids Author IDs to keep.
+	 * @return array<int, array<mixed>> The matching changes, in their original order.
+	 */
+	private function filter_changes( array $changes, array $post_types, array $author_ids ): array {
+		if ( empty( $post_types ) && empty( $author_ids ) ) {
+			return $changes;
+		}
+
+		$matching = array_filter(
+			$changes,
+			static function ( array $change ) use ( $post_types, $author_ids ): bool {
+				$post_id = is_numeric( $change['post_id'] ?? null ) ? (int) $change['post_id'] : 0;
+				if ( ! empty( $post_types ) && ! in_array( get_post_type( $post_id ), $post_types, true ) ) {
+					return false;
+				}
+
+				if ( ! empty( $author_ids ) ) {
+					$change_authors = array_map( 'absint', (array) ( $change['authors'] ?? [] ) );
+					if ( empty( array_intersect( $change_authors, $author_ids ) ) ) {
+						return false;
+					}
+				}
+
+				return true;
+			}
+		);
+
+		return array_values( $matching );
+	}
+
+	/**
+	 * Get the authors of a set of changes, for a REST response.
+	 *
+	 * @since 1.2.0
+	 *
+	 * @param array<int, array<mixed>> $changes Change entries.
+	 * @return array<int, array{id: int, display_name: string}> Each author once, in order of first appearance.
+	 *                                                           IDs that are not a user are left out.
+	 */
+	private function get_authors_for_response( array $changes ): array {
+		$author_ids = [];
+		foreach ( $changes as $change ) {
+			foreach ( (array) ( $change['authors'] ?? [] ) as $author_id ) {
+				$author_ids[] = $author_id;
+			}
+		}
+
+		$authors = [];
+		foreach ( Digest::get_author_names( array_unique( $author_ids ) ) as $id => $display_name ) {
+			$authors[] = [
+				'id'           => $id,
+				'display_name' => $display_name,
+			];
+		}
+
+		return $authors;
 	}
 
 	/**
@@ -161,40 +251,63 @@ class REST_Controller extends WP_REST_Controller {
 			'title'      => 'revisions-digest',
 			'type'       => 'object',
 			'properties' => [
-				'period'   => [
+				'period'     => [
 					'description' => __( 'Time period covered by the digest.', 'revisions-digest' ),
 					'type'        => 'string',
 					'enum'        => Digest::PERIODS,
 					'context'     => [ 'view' ],
 					'readonly'    => true,
 				],
-				'group_by' => [
+				'group_by'   => [
 					'description' => __( 'How the changes are grouped.', 'revisions-digest' ),
 					'type'        => 'string',
 					'enum'        => Digest::GROUPINGS,
 					'context'     => [ 'view' ],
 					'readonly'    => true,
 				],
-				'changes'  => [
+				'changes'    => [
 					'description' => __( 'Content changes in the period.', 'revisions-digest' ),
 					'type'        => 'array',
 					'context'     => [ 'view' ],
 					'readonly'    => true,
 					'items'       => Change_Formatter::get_item_schema(),
 				],
-				'count'    => [
+				'count'      => [
 					'description' => __( 'Number of changes in this page of results.', 'revisions-digest' ),
 					'type'        => 'integer',
 					'context'     => [ 'view' ],
 					'readonly'    => true,
 				],
-				'total'    => [
+				'split_view' => [
+					'description' => __( 'Whether the diffs are rendered side by side.', 'revisions-digest' ),
+					'type'        => 'boolean',
+					'context'     => [ 'view' ],
+					'readonly'    => true,
+				],
+				'authors'    => [
+					'description' => __( 'Everyone with a change in the period that the current user can see, before the post type and author filters apply.', 'revisions-digest' ),
+					'type'        => 'array',
+					'context'     => [ 'view' ],
+					'readonly'    => true,
+					'items'       => [
+						'type'       => 'object',
+						'properties' => [
+							'id'           => [
+								'type' => 'integer',
+							],
+							'display_name' => [
+								'type' => 'string',
+							],
+						],
+					],
+				],
+				'total'      => [
 					'description' => __( 'Number of changes across all pages of results.', 'revisions-digest' ),
 					'type'        => 'integer',
 					'context'     => [ 'view' ],
 					'readonly'    => true,
 				],
-				'omitted'  => [
+				'omitted'    => [
 					'description' => __( 'Upper bound on the changes left out of the digest because a query reached its limit. Counted for the whole site.', 'revisions-digest' ),
 					'type'        => 'integer',
 					'minimum'     => 0,
@@ -215,7 +328,7 @@ class REST_Controller extends WP_REST_Controller {
 	 */
 	public function get_collection_params(): array {
 		return [
-			'period'   => [
+			'period'     => [
 				'description'       => __( 'Time period for the digest.', 'revisions-digest' ),
 				'type'              => 'string',
 				'default'           => Digest::PERIOD_WEEK,
@@ -223,7 +336,7 @@ class REST_Controller extends WP_REST_Controller {
 				'sanitize_callback' => 'rest_sanitize_request_arg',
 				'validate_callback' => 'rest_validate_request_arg',
 			],
-			'group_by' => [
+			'group_by'   => [
 				'description'       => __( 'How to group the results.', 'revisions-digest' ),
 				'type'              => 'string',
 				'default'           => Digest::GROUP_BY_POST,
@@ -231,7 +344,7 @@ class REST_Controller extends WP_REST_Controller {
 				'sanitize_callback' => 'rest_sanitize_request_arg',
 				'validate_callback' => 'rest_validate_request_arg',
 			],
-			'page'     => [
+			'page'       => [
 				'description'       => __( 'Current page of the collection.', 'revisions-digest' ),
 				'type'              => 'integer',
 				'default'           => 1,
@@ -239,12 +352,41 @@ class REST_Controller extends WP_REST_Controller {
 				'sanitize_callback' => 'rest_sanitize_request_arg',
 				'validate_callback' => 'rest_validate_request_arg',
 			],
-			'per_page' => [
+			'per_page'   => [
 				'description'       => __( 'Maximum number of items to return per page.', 'revisions-digest' ),
 				'type'              => 'integer',
 				'default'           => 10,
 				'minimum'           => 1,
 				'maximum'           => 100,
+				'sanitize_callback' => 'rest_sanitize_request_arg',
+				'validate_callback' => 'rest_validate_request_arg',
+			],
+			'post_type'  => [
+				'description'       => __( 'Limit results to changes to these post types.', 'revisions-digest' ),
+				'type'              => 'array',
+				'items'             => [
+					'type' => 'string',
+					'enum' => Digest::get_post_types(),
+				],
+				'default'           => [],
+				'sanitize_callback' => 'rest_sanitize_request_arg',
+				'validate_callback' => 'rest_validate_request_arg',
+			],
+			'author'     => [
+				'description'       => __( 'Limit results to changes made by these user IDs.', 'revisions-digest' ),
+				'type'              => 'array',
+				'items'             => [
+					'type'    => 'integer',
+					'minimum' => 1,
+				],
+				'default'           => [],
+				'sanitize_callback' => 'rest_sanitize_request_arg',
+				'validate_callback' => 'rest_validate_request_arg',
+			],
+			'split_view' => [
+				'description'       => __( 'Render the diffs side by side instead of in one column.', 'revisions-digest' ),
+				'type'              => 'boolean',
+				'default'           => false,
 				'sanitize_callback' => 'rest_sanitize_request_arg',
 				'validate_callback' => 'rest_validate_request_arg',
 			],

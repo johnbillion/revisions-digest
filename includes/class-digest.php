@@ -1638,6 +1638,54 @@ class Digest {
 	}
 
 	/**
+	 * Render a modified entry's diffs again, optionally side by side.
+	 *
+	 * Cached entries hold unified diffs only. The full-page screen asks for a
+	 * split view, so the diffs are rebuilt from the entry's two revisions. A
+	 * block diff has no split layout, so content shown as one is kept as is.
+	 *
+	 * @since 1.2.0
+	 *
+	 * @param array<mixed> $change     A change entry from {@see Digest::get_changes()}.
+	 * @param bool         $split_view Whether to render the before and after side by side.
+	 * @return array{rendered: string, title_rendered: string, excerpt_rendered: string}|null
+	 *         The rendered diffs, or null when the entry has no revisions to compare.
+	 */
+	public function render_change_diffs( array $change, bool $split_view ): ?array {
+		$latest   = $change['latest'] ?? null;
+		$earliest = $change['earliest'] ?? null;
+
+		if ( ! $latest instanceof WP_Post || ! $earliest instanceof WP_Post ) {
+			return null;
+		}
+
+		if ( ! class_exists( 'WP_Text_Diff_Renderer_Table', false ) ) {
+			require_once ABSPATH . WPINC . '/wp-diff.php';
+		}
+
+		$renderer = new WP_Text_Diff_Renderer_Table(
+			[
+				'show_split_view'        => $split_view,
+				'leading_context_lines'  => 1,
+				'trailing_context_lines' => 1,
+			]
+		);
+
+		$title_diff   = $this->get_field_diff( $latest, $earliest, 'post_title' );
+		$excerpt_diff = $this->get_field_diff( $latest, $earliest, 'post_excerpt' );
+
+		$rendered = 'blocks' === ( $change['diff_format'] ?? 'lines' ) && is_string( $change['rendered'] ?? null )
+			? $change['rendered']
+			: $this->render_diff( $this->get_diff( $latest, $earliest ), $renderer );
+
+		return [
+			'rendered'         => $rendered,
+			'title_rendered'   => $title_diff ? $this->render_diff( $title_diff, $renderer ) : '',
+			'excerpt_rendered' => $excerpt_diff ? $this->render_diff( $excerpt_diff, $renderer ) : '',
+		];
+	}
+
+	/**
 	 * Group changes based on the grouping method
 	 *
 	 * @param array $changes Array of changes.

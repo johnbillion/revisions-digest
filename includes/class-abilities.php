@@ -224,7 +224,8 @@ final class Abilities {
 
 		$digest  = new Digest( $period, $group_by );
 		$changes = Change_Formatter::format_all(
-			Change_Formatter::flatten( Digest::filter_for_user( $digest->get_changes() ) )
+			Change_Formatter::flatten( Digest::filter_for_user( $digest->get_changes() ) ),
+			$group_by
 		);
 
 		return [

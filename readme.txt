@@ -23,6 +23,7 @@ For the chosen period (day, week or month) a digest lists:
 = Ways to read a digest =
 
 * **Dashboard widget** - a Recent Changes widget with expandable diffs, the number of lines added and removed for each edit, and Today, This Week and This Month views, for users who can edit the content in the digest.
+* **Content Changes screen** - the whole digest under Dashboard > Content Changes, with side-by-side diffs, filters for period, content type and author, grouping by date, author or terms, and pagination.
 * **Email** - subscribe to a daily, weekly or monthly email from the widget, for all tracked content or only some content types, authors, posts or terms. Every email has an unsubscribe link.
 * **RSS feed** - an optional feed for logged in users who can edit the content in the digest.
 * **REST API** - `GET /wp-json/revisions-digest/v1/digest` for users who can edit the content in the digest.
@@ -110,11 +111,14 @@ For each edited, published post without a password, the title and the changed li
 
 1. The Recent Changes dashboard widget, with diffs for edited pages and the email subscription form.
 2. The Revisions Digest settings on the Reading settings screen.
+3. The Content Changes screen, filtered to the posts one author changed, with a side-by-side diff.
 
 == Changelog ==
 
 = 1.2.0 =
 
+* New Content Changes screen under Dashboard, with side-by-side diffs, filters for period, content type and author, grouping and pagination. The dashboard widget links to it.
+* REST API: new `post_type`, `author` and `split_view` parameters, and `post_type` and `group_label` fields on each change.
 * Add optional AI summaries of each edited post, from the WordPress AI client or the `revisions_digest_ai_summary` filter. Off by default.
 * Each email subscription can choose its own scope: content types, authors, and watched posts and terms. Subscriptions with no scope keep using the site-wide settings.
 * Show block-aware diffs: changed text without block markup, attribute changes in words, and added, removed and moved blocks. Classic content keeps the line diff. Turn it off with the `revisions_digest_block_diffs` filter.
