@@ -206,7 +206,7 @@ class Digest {
 			'p'  => $this->period,
 			'g'  => $this->group_by,
 			't'  => $this->custom_timeframe,
-			'pt' => get_option( 'revisions_digest_post_types', [ 'page' ] ),
+			'pt' => self::get_post_types(),
 			'w'  => $this->get_watch_config(),
 		];
 

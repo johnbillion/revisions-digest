@@ -24,6 +24,13 @@ class Test_Hardening extends TestCase {
 		self::$editor_id = $factory->user->create( [ 'role' => 'editor' ] );
 	}
 
+	public function set_up(): void {
+		parent::set_up();
+
+		// The webhook URL check remembers results for the request.
+		\RevisionsDigest\webhook_status_memo()->exchangeArray( [] );
+	}
+
 	/**
 	 * Dispatch a digest REST request as an editor.
 	 *
@@ -979,9 +986,14 @@ class Test_Hardening extends TestCase {
 	 *
 	 * @param array<string, int>|null $retry The stored retry record, if any.
 	 */
-	public function test_webhook_failure_notice_says_when_the_next_attempt_is( ?array $retry, string $expected ): void {
+	public function test_webhook_failure_notice_says_when_the_next_attempt_is( ?array $retry, bool $sent, string $expected ): void {
 		$url = 'https://93.184.216.34/hook';
 		update_option( 'revisions_digest_webhook_urls', [ $url ] );
+		if ( $sent ) {
+			update_option( 'revisions_digest_webhook_last_sent', time() );
+		} else {
+			delete_option( 'revisions_digest_webhook_last_sent' );
+		}
 		update_option(
 			'revisions_digest_webhook_failures',
 			[
@@ -1005,29 +1017,32 @@ class Test_Hardening extends TestCase {
 	}
 
 	/**
-	 * @return array<string, array{0: array<string, int>|null, 1: string}>
+	 * @return array<string, array{0: array<string, int>|null, 1: bool, 2: string}>
 	 */
 	public function data_webhook_failure_notices(): array {
 		$now = time();
 
 		return [
-			'retrying hourly'           => [
+			'retrying hourly'                 => [
 				[
 					'failed_runs'  => 1,
 					'next_attempt' => $now,
 					'since'        => $now,
 				],
+				false,
 				'It will be tried again within the hour.',
 			],
-			'retrying daily'            => [
+			'retrying daily'                  => [
 				[
 					'failed_runs'  => 3,
 					'next_attempt' => $now + DAY_IN_SECONDS,
 					'since'        => $now,
 				],
+				false,
 				'It will be tried again within a day.',
 			],
-			'other webhooks got through' => [ null, 'It will be tried again with the next digest.' ],
+			'other webhooks got through'      => [ null, true, 'It will be tried again with the next digest.' ],
+			'retry cleared by a URL change'   => [ null, false, 'It will be tried again within the hour.' ],
 		];
 	}
 
@@ -1133,5 +1148,144 @@ class Test_Hardening extends TestCase {
 		$this->assertNotContains( $page->ID, $digest_ids );
 		$this->assertContains( $post->ID, $legacy_ids );
 		$this->assertNotContains( $page->ID, $legacy_ids );
+	}
+
+	/**
+	 * Record the hosts the plugin looks up while sanitizing webhook URLs.
+	 *
+	 * Each lookup fails, so the URLs are kept as unresolved and no real DNS
+	 * query is made.
+	 *
+	 * @param string[] $hosts Collects the hosts looked up.
+	 */
+	private function record_webhook_lookups( array &$hosts ): void {
+		add_filter(
+			'revisions_digest_pre_resolve_webhook_host',
+			static function ( $ip, string $host ) use ( &$hosts ): bool {
+				$hosts[] = $host;
+				return false;
+			},
+			10,
+			2
+		);
+	}
+
+	/**
+	 * Saving Settings > Reading re-submits every webhook URL. Only new or
+	 * changed ones should cost a DNS lookup.
+	 */
+	public function test_saving_does_not_look_up_webhook_urls_that_are_already_stored(): void {
+		$stored = [ 'https://one.example.test/hook', 'https://two.example.test/hook' ];
+		update_option( 'revisions_digest_webhook_urls', $stored );
+
+		$hosts = [];
+		$this->record_webhook_lookups( $hosts );
+
+		$result = \RevisionsDigest\sanitize_webhook_urls_setting(
+			"https://one.example.test/hook\nhttps://two.example.test/hook\nhttps://three.example.test/hook"
+		);
+
+		$this->assertSame( [ 'three.example.test' ], $hosts );
+		$this->assertSame( array_merge( $stored, [ 'https://three.example.test/hook' ] ), $result );
+	}
+
+	public function test_changed_webhook_url_is_checked_again(): void {
+		update_option( 'revisions_digest_webhook_urls', [ 'https://one.example.test/hook' ] );
+
+		$hosts = [];
+		$this->record_webhook_lookups( $hosts );
+
+		$result = \RevisionsDigest\sanitize_webhook_urls_setting( 'https://one.example.test/hook-v2' );
+
+		$this->assertSame( [ 'one.example.test' ], $hosts );
+		$this->assertSame( [ 'https://one.example.test/hook-v2' ], $result );
+	}
+
+	/**
+	 * Only the DNS-backed part is skipped for a stored URL. The checks that
+	 * need no lookup still run, so a stored URL that fails them is dropped.
+	 */
+	public function test_stored_webhook_url_still_gets_the_checks_that_need_no_lookup(): void {
+		update_option(
+			'revisions_digest_webhook_urls',
+			[
+				'http://192.168.1.10/hook',
+				'https://one.example.test:9999/hook',
+				'https://user:pass@one.example.test/hook',
+				'https://one.example.test/hook',
+			]
+		);
+
+		$hosts = [];
+		$this->record_webhook_lookups( $hosts );
+
+		$result = \RevisionsDigest\sanitize_webhook_urls_setting(
+			"http://192.168.1.10/hook\nhttps://one.example.test:9999/hook\nhttps://user:pass@one.example.test/hook\nhttps://one.example.test/hook"
+		);
+
+		$this->assertSame( [ 'https://one.example.test/hook' ], $result );
+		$this->assertSame( [], $hosts );
+	}
+
+	/**
+	 * The remembered result must not outlive the request, or a stale answer
+	 * would survive a DNS change.
+	 */
+	public function test_webhook_status_memo_is_not_kept_in_the_object_cache(): void {
+		delete_option( 'revisions_digest_webhook_urls' );
+
+		$hosts = [];
+		$this->record_webhook_lookups( $hosts );
+
+		\RevisionsDigest\sanitize_webhook_urls_setting( 'https://one.example.test/hook' );
+		\RevisionsDigest\webhook_status_memo()->exchangeArray( [] );
+		\RevisionsDigest\sanitize_webhook_urls_setting( 'https://one.example.test/hook' );
+
+		$this->assertSame( [ 'one.example.test', 'one.example.test' ], $hosts, 'A new request looks the host up again.' );
+	}
+
+	/**
+	 * WordPress runs the sanitize callback twice when the option is new.
+	 */
+	public function test_sanitizing_the_same_webhook_url_twice_looks_it_up_once(): void {
+		delete_option( 'revisions_digest_webhook_urls' );
+
+		$hosts = [];
+		$this->record_webhook_lookups( $hosts );
+
+		$first  = \RevisionsDigest\sanitize_webhook_urls_setting( 'https://one.example.test/hook' );
+		$second = \RevisionsDigest\sanitize_webhook_urls_setting( 'https://one.example.test/hook' );
+
+		$this->assertSame( [ 'one.example.test' ], $hosts );
+		$this->assertSame( [ 'https://one.example.test/hook' ], $first );
+		$this->assertSame( $first, $second );
+	}
+
+	/**
+	 * The cache key has to follow the filtered post types, or a filter
+	 * change is served a digest cached for different post types.
+	 */
+	public function test_cache_key_follows_the_filtered_post_types(): void {
+		Digest::flush_cache();
+
+		$post = self::post_factory(
+			[
+				'post_type' => 'post',
+				'post_date' => gmdate( 'Y-m-d H:i:s', strtotime( '-1 day' ) ),
+			]
+		);
+
+		$pages_key = ( new Digest() )->get_cache_key();
+		$this->assertNotContains( $post->ID, wp_list_pluck( ( new Digest() )->get_changes(), 'post_id' ) );
+
+		add_filter( 'revisions_digest_post_types', static fn(): array => [ 'post' ] );
+
+		$posts_key = ( new Digest() )->get_cache_key();
+		$ids       = wp_list_pluck( ( new Digest() )->get_changes(), 'post_id' );
+
+		remove_all_filters( 'revisions_digest_post_types' );
+
+		$this->assertNotSame( $pages_key, $posts_key );
+		$this->assertContains( $post->ID, $ids, 'The digest cached for pages must not be served.' );
 	}
 }

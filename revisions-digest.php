@@ -943,13 +943,34 @@ function webhook_due( int $last_sent, string $period ): bool {
 }
 
 /**
+ * Results of webhook URL checks made during the current request.
+ *
+ * The settings sanitize callback runs twice for a new option, and each check
+ * can block on DNS. Held in memory only, so nothing outlives the request.
+ *
+ * @since 1.0.0
+ *
+ * @return \ArrayObject<string, string> Statuses keyed by URL.
+ */
+function webhook_status_memo(): \ArrayObject {
+	static $memo = null;
+
+	if ( ! $memo instanceof \ArrayObject ) {
+		$memo = new \ArrayObject();
+	}
+
+	return $memo;
+}
+
+/**
  * Sanitize the webhook URLs setting.
  *
  * Accepts a newline/comma separated string (or array) and keeps only
  * http(s) URLs. URLs whose host is a loopback, private or link-local address
  * are dropped. A URL whose host cannot be resolved right now is kept, since
  * a DNS outage while saving must not delete a working webhook; delivery
- * checks the host again.
+ * checks the host again. For a URL that is already stored the host is not
+ * looked up again.
  *
  * @param mixed $value The submitted value.
  * @return string[] Sanitized list of webhook URLs.
@@ -959,8 +980,23 @@ function sanitize_webhook_urls_setting( $value ): array {
 	$rejected   = false;
 	$unresolved = false;
 
+	// Every save of Settings > Reading re-submits the whole list, and a host
+	// lookup can block, so only new or changed URLs get one. A stored URL
+	// still gets the checks that need no lookup, and delivery refuses an
+	// unsafe URL either way.
+	$stored = parse_webhook_urls( get_option( 'revisions_digest_webhook_urls', [] ) );
+	$memo   = webhook_status_memo();
+
 	foreach ( parse_webhook_urls( $value ) as $url ) {
-		$status = get_webhook_url_status( $url );
+		if ( in_array( $url, $stored, true ) ) {
+			$status = get_webhook_url_status( $url, false );
+		} else {
+			if ( ! isset( $memo[ $url ] ) ) {
+				$memo[ $url ] = get_webhook_url_status( $url );
+			}
+
+			$status = $memo[ $url ];
+		}
 
 		if ( 'unsafe' === $status ) {
 			$rejected = true;
@@ -1040,10 +1076,12 @@ function resolve_webhook_host( string $host ) {
  *
  * @since 1.0.0
  *
- * @param string $url An http(s) URL.
+ * @param string $url     An http(s) URL.
+ * @param bool   $resolve Whether to look the host up. When false, a URL that passes
+ *                        the checks that need no lookup is reported as 'safe'.
  * @return string 'safe', 'unsafe', or 'unresolved' when the host lookup failed.
  */
-function get_webhook_url_status( string $url ): string {
+function get_webhook_url_status( string $url, bool $resolve = true ): string {
 	$parts = wp_parse_url( $url );
 	if ( ! is_array( $parts ) || empty( $parts['host'] ) || ! in_array( strtolower( $parts['scheme'] ?? '' ), [ 'http', 'https' ], true ) ) {
 		return 'unsafe';
@@ -1070,6 +1108,11 @@ function get_webhook_url_status( string $url ): string {
 
 	// The HTTP API does not restrict requests to the site's own host.
 	if ( $same_host ) {
+		return 'safe';
+	}
+
+	// An IP literal costs no lookup, so it is always checked in full.
+	if ( ! $resolve && false === filter_var( $host, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4 ) ) {
 		return 'safe';
 	}
 
@@ -2121,13 +2164,14 @@ function render_webhook_urls_setting(): void {
 	</label>
 	<p class="description"><?php esc_html_e( 'One http(s) URL per line. Each digest period a JSON summary (Slack-compatible) is POSTed to these URLs. Leave empty to disable.', 'revisions-digest' ); ?></p>
 	<?php
-	$failures    = get_webhook_failures();
-	$failed_runs = get_webhook_retry()['failed_runs'];
+	$failures  = get_webhook_failures();
+	$last_sent = get_option( 'revisions_digest_webhook_last_sent', 0 );
 
-	// No retry record means another URL got through, so this one waits.
-	if ( 0 === $failed_runs ) {
+	// Once the digest has gone to another URL, a failed one waits for the
+	// next digest. While it is still due, the retry record sets the pace.
+	if ( ! webhook_due( is_numeric( $last_sent ) ? (int) $last_sent : 0, get_configured_period() ) ) {
 		$next = __( 'It will be tried again with the next digest.', 'revisions-digest' );
-	} elseif ( $failed_runs < WEBHOOK_HOURLY_RETRIES ) {
+	} elseif ( get_webhook_retry()['failed_runs'] < WEBHOOK_HOURLY_RETRIES ) {
 		$next = __( 'It will be tried again within the hour.', 'revisions-digest' );
 	} else {
 		$next = __( 'It will be tried again within a day.', 'revisions-digest' );

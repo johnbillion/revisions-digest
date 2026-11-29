@@ -15,6 +15,8 @@ class Test_Webhook extends TestCase {
 		delete_option( 'revisions_digest_webhook_last_sent' );
 		Digest::flush_cache();
 
+		\RevisionsDigest\webhook_status_memo()->exchangeArray( [] );
+
 		// Fail every host lookup so no test here depends on live DNS.
 		add_filter( 'revisions_digest_pre_resolve_webhook_host', '__return_false' );
 	}
