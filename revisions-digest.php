@@ -51,6 +51,7 @@ use WP_Text_Diff_Renderer_Table;
 const VERSION = '1.0.0';
 
 // Include the Digest helper class.
+require_once __DIR__ . '/includes/class-block-diff.php';
 require_once __DIR__ . '/includes/class-digest.php';
 
 // Include the REST controller class.
@@ -2359,11 +2360,22 @@ function get_email_content( array $changes, string $unsubscribe_url = '', int $o
 		}
 		table.diff del {
 			background-color: #faa;
-			text-decoration: none;
+			text-decoration: line-through;
 		}
 		table.diff ins {
 			background-color: #afa;
-			text-decoration: none;
+			text-decoration: underline;
+		}
+		table.diff .revisions-digest-block-heading {
+			background-color: #f0f0f1;
+			font-weight: 600;
+			text-align: left;
+			padding: 5px 10px;
+			border: 1px solid #ddd;
+		}
+		table.diff .revisions-digest-block-note {
+			color: #50575e;
+			font-style: italic;
 		}
 		.footer {
 			margin-top: 40px;

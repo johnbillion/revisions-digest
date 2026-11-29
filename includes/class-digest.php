@@ -66,7 +66,7 @@ class Digest {
 	 *
 	 * @since 1.0.0
 	 */
-	const CACHE_SCHEMA = 5;
+	const CACHE_SCHEMA = 6;
 
 	/**
 	 * Post meta key holding the lowest revision ID that is safe to diff for a
@@ -168,10 +168,14 @@ class Digest {
 	 *         @type WP_Post   $earliest      The earliest revision.
 	 *         @type WP_Post   $latest        The latest revision.
 	 *         @type Text_Diff $diff          The diff object.
-	 *         @type string    $rendered      The rendered diff.
+	 *         @type string    $rendered      The rendered diff, as rows of a `table.diff`.
+	 *         @type string    $diff_format   How `rendered` was made: 'blocks' for the
+	 *                                        block diff, 'lines' for the line diff.
 	 *         @type int[]     $authors       The IDs of authors of the changes.
 	 *         @type int       $lines_added   Lines added across the content, title and excerpt.
 	 *         @type int       $lines_removed Lines removed across the content, title and excerpt.
+	 *                                        With a block diff, the content's lines are
+	 *                                        the text lines the block diff shows.
 	 *     }
 	 * }
 	 */
@@ -498,21 +502,43 @@ class Digest {
 			$bounds  = $this->get_bound_revisions( $revisions );
 			$diff    = $this->get_diff( $bounds['latest'], $bounds['earliest'] );
 
-			$renderer = new WP_Text_Diff_Renderer_Table(
+			$renderer      = new WP_Text_Diff_Renderer_Table(
 				[
 					'show_split_view'        => false,
 					'leading_context_lines'  => 1,
 					'trailing_context_lines' => 1,
 				]
 			);
-			$rendered = $this->render_diff( $diff, $renderer );
+			$rendered      = null;
+			$diff_format   = 'lines';
+			$content_diffs = [ $diff ];
+
+			if ( Block_Diff::is_enabled( $modified_post_id ) ) {
+				$block_diff = Block_Diff::build( $bounds['earliest']->post_content, $bounds['latest']->post_content );
+
+				// No block changed but the raw content did, eg. whitespace inside
+				// a block's markup: the line diff shows what that was.
+				if ( null !== $block_diff && '' !== $block_diff['rendered'] ) {
+					$rendered      = $block_diff['rendered'];
+					$diff_format   = 'blocks';
+					$content_diffs = $block_diff['text_diffs'];
+				}
+			}
+
+			// The line diff also covers content without blocks and posts with
+			// too many blocks to pair.
+			if ( null === $rendered ) {
+				$rendered = $this->render_diff( $diff, $renderer );
+			}
 
 			$title_diff       = $this->get_field_diff( $bounds['latest'], $bounds['earliest'], 'post_title' );
 			$excerpt_diff     = $this->get_field_diff( $bounds['latest'], $bounds['earliest'], 'post_excerpt' );
 			$title_rendered   = $title_diff ? $this->render_diff( $title_diff, $renderer ) : '';
 			$excerpt_rendered = $excerpt_diff ? $this->render_diff( $excerpt_diff, $renderer ) : '';
 
-			$line_counts = $this->get_line_counts( $diff, $title_diff, $excerpt_diff );
+			// Count the lines shown, so the counts agree with the diff: the
+			// text lines of a block diff, or the raw lines of a line diff.
+			$line_counts = $this->get_line_counts( $title_diff, $excerpt_diff, ...$content_diffs );
 
 			$data = [
 				'post_id'          => $modified_post_id,
@@ -521,6 +547,7 @@ class Digest {
 				'earliest'         => $bounds['earliest'],
 				'diff'             => $diff,
 				'rendered'         => $rendered,
+				'diff_format'      => $diff_format,
 				'title_rendered'   => $title_rendered,
 				'excerpt_rendered' => $excerpt_rendered,
 				'authors'          => $authors,
@@ -605,6 +632,7 @@ class Digest {
 			'earliest'         => null,
 			'diff'             => null,
 			'rendered'         => '',
+			'diff_format'      => 'lines',
 			'title_rendered'   => '',
 			'excerpt_rendered' => '',
 			'authors'          => $post instanceof WP_Post ? [ (int) $post->post_author ] : [],

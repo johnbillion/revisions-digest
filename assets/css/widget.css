@@ -190,3 +190,28 @@
 	background: #68de7c;
 	text-decoration: none;
 }
+
+/* Block diff: a heading row per changed block, then notes and text lines. */
+.revisions-digest-widget table.diff .revisions-digest-block-heading,
+.revisions-digest-widget table.diff .revisions-digest-block-note {
+
+	/* Labels and descriptions, not content, so use the admin font. */
+	font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen-Sans, Ubuntu, Cantarell, "Helvetica Neue", sans-serif;
+}
+
+.revisions-digest-widget table.diff .revisions-digest-block-heading {
+	padding: 4px 8px;
+	text-align: left;
+	background: #f0f0f1;
+	font-weight: 600;
+}
+
+.revisions-digest-widget table.diff tr + .revisions-digest-block-change .revisions-digest-block-heading {
+	border-top: 8px solid #fff;
+}
+
+.revisions-digest-widget table.diff .revisions-digest-block-note {
+	padding-left: 8px;
+	color: #50575e;
+	font-style: italic;
+}

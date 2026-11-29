@@ -16,7 +16,7 @@ Revisions Digest builds a digest of recent content changes from your post revisi
 
 For the chosen period (day, week or month) a digest lists:
 
-* **Edited content** - a diff of the title, excerpt and content between the oldest and newest revision in the period, and who made the changes.
+* **Edited content** - a diff of the title, excerpt and content between the oldest and newest revision in the period, and who made the changes. Block content is compared block by block, so you see which block changed and its text, not the block markup.
 * **New content** - posts first published in the period.
 * **Removed content** - published posts moved to the trash in the period.
 
@@ -55,6 +55,10 @@ The `RevisionsDigest\Digest` class returns the same data every channel uses, gro
 = Which content is included? =
 
 Pages only, by default. Choose other post types under Settings > Reading > Revisions Digest Post Types. Revisions must be enabled for a post type for its edits to appear.
+
+= How are changes to blocks shown? =
+
+Each changed block gets a heading such as "Paragraph changed" or "Image added", followed by the text that changed, with the changed words highlighted. Attribute changes are described in words, eg. "Alignment changed from "left" to "center"". Added, removed and moved blocks are listed as such. Classic content keeps the line diff. Developers can turn block diffs off with the `revisions_digest_block_diffs` filter.
 
 = A page I edited is not in the digest. Why? =
 
@@ -96,6 +100,11 @@ Only to the webhook URLs you add yourself, and to the email addresses that subsc
 2. The Revisions Digest settings on the Reading settings screen.
 
 == Changelog ==
+
+= 1.2.0 =
+
+* Show block-aware diffs: changed text without block markup, attribute changes in words, and added, removed and moved blocks. Classic content keeps the line diff. Turn it off with the `revisions_digest_block_diffs` filter.
+* Add `diff_format` to REST API changes.
 
 = 1.1.0 =
 

@@ -11,6 +11,7 @@ A WordPress plugin that builds digests of content changes from post revisions. I
 - [Ways to read a digest](#ways-to-read-a-digest)
 - [Settings](#settings)
 - [How a digest is built](#how-a-digest-is-built)
+- [Block diffs](#block-diffs)
 - [PHP API](#php-api)
 - [Filters](#filters)
 - [Requirements](#requirements)
@@ -26,6 +27,8 @@ For the chosen period (day, week or month) a digest lists:
 - **Removed content** - published posts moved to the trash in the period.
 
 Only pages are included by default. Other post types can be added in the settings.
+
+Content made of blocks is compared block by block: the diff names the block that changed, shows only its text, and describes attribute changes in words. See [Block diffs](#block-diffs).
 
 ## Who can see what
 
@@ -93,7 +96,7 @@ GET /wp-json/revisions-digest/v1/digest?period=week&group_by=post&page=1&per_pag
 | `page` | 1 or higher | `1` |
 | `per_page` | 1 to 100 | `10` |
 
-The response holds `period`, `group_by`, `count`, `total`, `omitted` and a `changes` array. `count` is the number of changes in this page of results and `total` the number across all pages. `omitted` is an upper bound on the changes left out of the digest because a query reached the `revisions_digest_max_posts` limit (see [How a digest is built](#how-a-digest-is-built)); it is counted for the whole site, not just the posts the requester can edit. Each change has `post_id`, `post_title`, `post_url`, `edit_url`, `authors`, `time_ago`, `modified_gmt`, the rendered diffs (`rendered`, `title_rendered`, `excerpt_rendered`) and the line counts (`lines_added`, `lines_removed`). The line counts cover the content, title and excerpt diffs together, skip blank lines, and are `0` for new and removed content. `time_ago` is a translated relative time for the latest change, eg. "3 hours ago", computed for each response; it is an empty string when the date is unknown. `modified_gmt` is the date of that change in GMT, without a timezone offset (eg. `2026-11-29T15:04:05`), or `null` when unknown. `post_url` and `edit_url` are `null` when there is no URL to give, eg. for a post that no longer exists. `post_title` is the rendered title, like `title.rendered` in the core REST API: it may contain HTML entities and markup, so escape it before inserting it as HTML. Totals are in the `X-WP-Total` and `X-WP-TotalPages` headers. Requests must be authenticated as a user who can edit the digest's post types.
+The response holds `period`, `group_by`, `count`, `total`, `omitted` and a `changes` array. `count` is the number of changes in this page of results and `total` the number across all pages. `omitted` is an upper bound on the changes left out of the digest because a query reached the `revisions_digest_max_posts` limit (see [How a digest is built](#how-a-digest-is-built)); it is counted for the whole site, not just the posts the requester can edit. Each change has `post_id`, `post_title`, `post_url`, `edit_url`, `authors`, `time_ago`, `modified_gmt`, the rendered diffs (`rendered`, `title_rendered`, `excerpt_rendered`), `diff_format` and the line counts (`lines_added`, `lines_removed`). `diff_format` is `blocks` when `rendered` holds a [block diff](#block-diffs) and `lines` when it holds the line diff of the raw content. Each rendered diff is a set of `<tr>` rows for a `<table class="diff">`. The line counts cover the content, title and excerpt diffs together, skip blank lines, and are `0` for new and removed content. When `diff_format` is `blocks` the content's lines are the text lines the block diff shows, not lines of the raw markup. `time_ago` is a translated relative time for the latest change, eg. "3 hours ago", computed for each response; it is an empty string when the date is unknown. `modified_gmt` is the date of that change in GMT, without a timezone offset (eg. `2026-11-29T15:04:05`), or `null` when unknown. `post_url` and `edit_url` are `null` when there is no URL to give, eg. for a post that no longer exists. `post_title` is the rendered title, like `title.rendered` in the core REST API: it may contain HTML entities and markup, so escape it before inserting it as HTML. Totals are in the `X-WP-Total` and `X-WP-TotalPages` headers. Requests must be authenticated as a user who can edit the digest's post types.
 
 ### WP-CLI
 
@@ -195,6 +198,43 @@ add_filter( 'revisions_digest_max_posts', function () {
 
 Digests are cached in a transient for an hour. The cache is cleared whenever a post is saved or deleted, and `wp revisions-digest flush-cache` clears it by hand.
 
+## Block diffs
+
+A line diff of block content is mostly noise: changing an image's alignment shows the `<!-- wp:image {...} -->` comment and the wrapper markup on both sides. When either side of the diff has blocks, the content is compared block by block instead.
+
+| Change | Shown as |
+| --- | --- |
+| Text edited | A "Paragraph changed" heading, then the old and new text with the changed words highlighted. No delimiters or wrapper markup. |
+| Attribute changed | A heading, then one line per attribute, eg. `Alignment changed from "left" to "center".` Sources, links and alt text in the markup (eg. an image's `src`) count as attributes. |
+| Markup changed, same text and attributes | `Formatting changed.` (eg. a word made bold) |
+| Block added or removed | "Image added" or "Image removed", with the block's text, or its source, alt text and link when it has no text. A block added or removed with its parent is folded into the parent's entry. |
+| Block moved | "Paragraph moved", with the first line of its text. |
+| Nested block changed | The heading names the parents, eg. "Columns › Column › Paragraph changed". Blocks are compared at every depth. |
+| Classic content or a Custom HTML block changed | The line diff of its markup, as before. |
+
+How blocks are paired, since blocks have no stable ID:
+
+1. Both revisions are parsed with `parse_blocks()` and flattened in document order.
+2. Identical blocks at the start and end are set aside, then the longest run of identical blocks in order is paired as unchanged.
+3. An identical block found out of order is a move.
+4. Between the unchanged blocks, two blocks of the same type are one edited block when their words overlap by at least 30%, or when each side has only one block of that type there.
+5. Blocks still left over are tried once more across the whole post, for a block that was edited and moved at once. Blocks with text need a 30% word overlap; blocks without text (eg. images) need to be the only leftover block of their type on each side. These show as "changed" with a "Moved." note.
+6. Anything left is added or removed.
+
+Attributes are compared after flattening and in key order, so `{"level":3}` and `{"level":"3"}`, or the same keys in another order, are not a change. Pairing is greedy, block by block in document order, so with several similar blocks a later block can lose a closer match to an earlier one.
+
+The line diff of the raw content is still used when neither side has blocks, when more than 300 blocks per side are left to pair after step 2 (to keep long posts cheap), and when no block changed but the raw content did, eg. whitespace inside a block's markup.
+
+The widget, email, RSS feed and REST API all show the same rendered diff, so they switch together. The `lines_added` and `lines_removed` counts follow the diff that is shown: with a block diff they count the text lines it shows, so an attribute change or a move adds nothing to them. The title and excerpt diffs are unchanged, and the "made small changes" style descriptions still count changed lines of the raw content.
+
+To keep the line diff everywhere:
+
+```php
+add_filter( 'revisions_digest_block_diffs', '__return_false' );
+```
+
+Cached digests keep the diff they were built with until the cache refreshes (at most an hour), so run `wp revisions-digest flush-cache` after changing these filters.
+
 ## PHP API
 
 The `RevisionsDigest\Digest` class is the entry point for custom integrations.
@@ -237,6 +277,8 @@ $changes = \RevisionsDigest\get_digest_with_descriptions( Digest::PERIOD_WEEK, D
 | --- | --- |
 | `revisions_digest_post_types` | Change the post types included in the digest. |
 | `revisions_digest_watch` | Change the watch list (`post_ids` and `term_ids`). |
+| `revisions_digest_block_diffs` | Return `false` to show the line diff of the raw content instead of the [block diff](#block-diffs). Receives the post ID. |
+| `revisions_digest_block_diff_max_blocks` | Change how many blocks per side may be left to pair before the line diff is used instead. Default `300`. |
 | `revisions_digest_max_posts` | Change how many posts each digest query returns (edited, published and trashed are queried separately). Default `100`, at most the ceiling below. `-1` uses the ceiling. |
 | `revisions_digest_max_posts_ceiling` | Change the most posts each digest query may return, whatever `revisions_digest_max_posts` says. Default `500`. |
 | `revisions_digest_widget_limit` | Change how many changes the dashboard widget shows, from 1 to 100. Default `20`. Other channels are not affected. |
