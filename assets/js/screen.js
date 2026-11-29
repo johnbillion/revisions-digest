@@ -409,6 +409,48 @@
 						splitView: section[2],
 						level: props.level + 1,
 					});
+				}),
+				el(MetaChanges, {
+					changes: change.meta_changes,
+					level: props.level + 1,
+				})
+			)
+		);
+	}
+
+	/**
+	 * Term, featured image and custom field changes, to match
+	 * Meta_Changes::render_html() in PHP.
+	 *
+	 * @param {Object} props         Component props.
+	 * @param {Array}  props.changes Changes from the REST response.
+	 * @param {number} props.level   Heading level.
+	 * @return {Element|null} The list, or null when there are none.
+	 */
+	function MetaChanges(props) {
+		if (!Array.isArray(props.changes) || props.changes.length === 0) {
+			return null;
+		}
+
+		return el(
+			'div',
+			{ className: 'revisions-digest-screen-meta-changes' },
+			el(
+				'h' + props.level,
+				null,
+				__('Terms, featured image and fields', 'revisions-digest')
+			),
+			el(
+				'ul',
+				{ className: 'revisions-digest-meta-changes' },
+				props.changes.map(function (metaChange, index) {
+					return el(
+						'li',
+						{ key: index },
+						el('strong', null, metaChange.label + ':'),
+						' ',
+						metaChange.description
+					);
 				})
 			)
 		);

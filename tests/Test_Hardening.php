@@ -331,6 +331,24 @@ class Test_Hardening extends TestCase {
 		$this->assertSame( 'keep', get_post_meta( $tracked, 'unrelated_meta', true ) );
 	}
 
+	public function test_uninstall_removes_revision_snapshots(): void {
+		$page     = self::factory()->post->create( [ 'post_type' => 'page' ] );
+		$revision = self::factory()->post->create(
+			[
+				'post_type'   => 'revision',
+				'post_status' => 'inherit',
+				'post_parent' => $page,
+			]
+		);
+		add_metadata( 'post', $revision, \RevisionsDigest\Meta_Changes::SNAPSHOT_META, [ 'v' => 1 ] );
+
+		$this->assertSame( '_revisions_digest_snapshot', \RevisionsDigest\Meta_Changes::SNAPSHOT_META );
+
+		$this->run_uninstall();
+
+		$this->assertFalse( metadata_exists( 'post', $revision, \RevisionsDigest\Meta_Changes::SNAPSHOT_META ) );
+	}
+
 	public function test_uninstall_removes_all_plugin_data(): void {
 		$names = $this->get_option_names_used_by_plugin();
 

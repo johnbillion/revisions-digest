@@ -60,6 +60,8 @@ The `RevisionsDigest\Digest` class returns the same data every channel uses, gro
 
 Pages only, by default. Choose other post types under Settings > Reading > Revisions Digest Post Types. Revisions must be enabled for a post type for its edits to appear.
 
+Changes to categories, tags and other public taxonomies and to the featured image are listed too, for edits saved since version 1.2.0. They are recorded with each content revision, so a change saved on its own shows once a later content edit is saved. Developers can make those saves write their own revision with the `revisions_digest_revision_on_meta_change` filter, but each one counts towards the `WP_POST_REVISIONS` limit and can push older content revisions out. Custom fields are only listed when registered with `revisions_enabled` or added with the `revisions_digest_tracked_meta_keys` filter; fields whose key starts with an underscore are never shown unless added that way.
+
 = How are changes to blocks shown? =
 
 Each changed block gets a heading such as "Paragraph changed" or "Image added", followed by the text that changed, with the changed words highlighted. Attribute changes are described in words, eg. "Alignment changed from "left" to "center"". Added, removed and moved blocks are listed as such. Classic content keeps the line diff. Developers can turn block diffs off with the `revisions_digest_block_diffs` filter.
@@ -135,6 +137,7 @@ For each edited, published post without a password, the title and the changed li
 * Add `diff_format` to REST API changes.
 * Register the digest with the Abilities API as `revisions-digest/get-digest` on WordPress 6.9 or later.
 * Mark entries in the dashboard widget as reviewed to hide them, or mark them from the Content Changes screen. Marks are per user, and a later edit brings the entry back. The REST API flags reviewed changes and adds a route to set the mark.
+* Show changes to categories, tags and other public taxonomies, the featured image and tracked custom fields, in the widget, emails and the REST API (`meta_changes`). Saves that change only these can write their own revision with the `revisions_digest_revision_on_meta_change` filter. Filters: `revisions_digest_tracked_taxonomies` and `revisions_digest_tracked_meta_keys`.
 
 = 1.1.0 =
 

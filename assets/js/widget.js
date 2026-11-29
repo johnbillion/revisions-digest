@@ -337,6 +337,7 @@
 					'</h4>';
 				html += '<table class="diff">' + change.rendered + '</table>';
 			}
+			html += renderMetaChanges(change.meta_changes);
 
 			html += '</details>';
 			html += '</div>';
@@ -554,6 +555,39 @@
 		if (wp.a11y && wp.a11y.speak) {
 			wp.a11y.speak(message, politeness || 'polite');
 		}
+	}
+
+	/**
+	 * Render term, featured image and custom field changes, to match
+	 * Meta_Changes::render_html() in PHP.
+	 *
+	 * @param {Array} metaChanges Changes from the REST response.
+	 * @return {string} HTML, or an empty string when there are none.
+	 */
+	function renderMetaChanges(metaChanges) {
+		if (!Array.isArray(metaChanges) || metaChanges.length === 0) {
+			return '';
+		}
+
+		let items = '';
+		metaChanges.forEach(function (metaChange) {
+			items +=
+				'<li><strong>' +
+				escapeHtml(metaChange.label) +
+				':</strong> ' +
+				escapeHtml(metaChange.description) +
+				'</li>';
+		});
+
+		return (
+			'<h4>' +
+			escapeHtml(
+				__('Terms, featured image and fields', 'revisions-digest')
+			) +
+			'</h4><ul class="revisions-digest-meta-changes">' +
+			items +
+			'</ul>'
+		);
 	}
 
 	/**

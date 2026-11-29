@@ -131,6 +131,7 @@ final class Change_Formatter {
 			'authors'          => $authors,
 			'time_ago'         => get_change_time_ago( $change ),
 			'modified_gmt'     => self::get_modified_gmt( $change ),
+			'meta_changes'     => self::format_meta_changes( (array) ( $change['meta_changes'] ?? [] ) ),
 			'review_key'       => Reviewed::get_change_key( $change ),
 			'reviewed'         => Reviewed::is_reviewed( $change ),
 		];
@@ -159,6 +160,38 @@ final class Change_Formatter {
 		}
 
 		return mysql_to_rfc3339( $modified_gmt );
+	}
+
+	/**
+	 * Shape term, featured image and custom field changes for a response.
+	 *
+	 * @since 1.2.0
+	 *
+	 * @param array<mixed> $meta_changes Changes from {@see Meta_Changes::get_changes()}.
+	 * @return list<array<string, string>> Changes with a translated description each.
+	 */
+	private static function format_meta_changes( array $meta_changes ): array {
+		$formatted = [];
+
+		foreach ( $meta_changes as $meta_change ) {
+			if ( ! is_array( $meta_change ) ) {
+				continue;
+			}
+
+			$description = Meta_Changes::describe( $meta_change );
+			if ( '' === $description ) {
+				continue;
+			}
+
+			$formatted[] = [
+				'kind'        => is_scalar( $meta_change['kind'] ?? null ) ? (string) $meta_change['kind'] : '',
+				'key'         => is_scalar( $meta_change['key'] ?? null ) ? (string) $meta_change['key'] : '',
+				'label'       => is_scalar( $meta_change['label'] ?? null ) ? (string) $meta_change['label'] : '',
+				'description' => $description,
+			];
+		}
+
+		return $formatted;
 	}
 
 	/**
@@ -266,6 +299,32 @@ final class Change_Formatter {
 				'group'            => [
 					'description' => __( 'Group the change belongs to, when the results are grouped.', 'revisions-digest' ),
 					'type'        => 'string',
+				],
+				'meta_changes'     => [
+					'description' => __( 'Changes to terms, the featured image and tracked custom fields.', 'revisions-digest' ),
+					'type'        => 'array',
+					'items'       => [
+						'type'       => 'object',
+						'properties' => [
+							'kind'        => [
+								'description' => __( 'What changed.', 'revisions-digest' ),
+								'type'        => 'string',
+								'enum'        => [ 'terms', 'featured_image', 'meta' ],
+							],
+							'key'         => [
+								'description' => __( 'Taxonomy slug, "_thumbnail_id" or custom field key.', 'revisions-digest' ),
+								'type'        => 'string',
+							],
+							'label'       => [
+								'description' => __( 'Display label.', 'revisions-digest' ),
+								'type'        => 'string',
+							],
+							'description' => [
+								'description' => __( 'Translated description of the change, eg. "added News; removed Events".', 'revisions-digest' ),
+								'type'        => 'string',
+							],
+						],
+					],
 				],
 				'group_label'      => [
 					'description' => __( 'Readable name of the group, when the results are grouped.', 'revisions-digest' ),

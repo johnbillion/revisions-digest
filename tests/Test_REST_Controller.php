@@ -357,6 +357,8 @@ class Test_REST_Controller extends TestCase {
 			'authors'          => array_values( $authors ),
 			'time_ago'         => \RevisionsDigest\get_change_time_ago( $change ),
 			'modified_gmt'     => '' === $modified_gmt ? null : mysql_to_rfc3339( $modified_gmt ),
+			// Added in 1.2.0. These posts have no term, image or field changes.
+			'meta_changes'     => [],
 			'review_key'       => \RevisionsDigest\Reviewed::get_change_key( $change ),
 			'reviewed'         => \RevisionsDigest\Reviewed::is_reviewed( $change ),
 		];
@@ -441,6 +443,7 @@ class Test_REST_Controller extends TestCase {
 				'authors',
 				'time_ago',
 				'modified_gmt',
+				'meta_changes',
 				'review_key',
 				'reviewed',
 			],

@@ -262,6 +262,8 @@ class Digest {
 	 *         @type int       $lines_removed Lines removed across the content, title and excerpt.
 	 *                                        With a block diff, the content's lines are
 	 *                                        the text lines the block diff shows.
+	 *         @type array[]   $meta_changes  Term, featured image and custom field changes. See
+	 *                                        {@see Meta_Changes::get_changes()}. Since 1.2.0.
 	 *     }
 	 * }
 	 */
@@ -654,6 +656,7 @@ class Digest {
 				'authors'          => $authors,
 				'lines_added'      => $line_counts['added'],
 				'lines_removed'    => $line_counts['removed'],
+				'meta_changes'     => Meta_Changes::get_changes( $bounds['earliest'], $bounds['latest'] ),
 			];
 
 			$changes[] = $data;
@@ -1159,8 +1162,9 @@ class Digest {
 			return [];
 		}
 
-		$published     = null === $floor ? self::get_publish_date( $post_id ) : null;
-		$revisions     = wp_get_post_revisions( $post_id );
+		$published = null === $floor ? self::get_publish_date( $post_id ) : null;
+		// Revision meta (eg. term snapshots) is loaded only for the revisions compared.
+		$revisions     = wp_get_post_revisions( $post_id, [ 'update_post_meta_cache' => false ] );
 		$use_revisions = [];
 
 		foreach ( $revisions as $revision ) {
@@ -1925,6 +1929,9 @@ class Digest {
 
 		if ( '' !== $field_text ) {
 			$text = $field_text;
+		} elseif ( 0 === $total_changes && ! empty( $change['meta_changes'] ) ) {
+			/* translators: 1: Author name or list of names, 2: Relative time, eg. "today" or "3 days ago". */
+			$text = __( '%1$s changed terms, the featured image or custom fields %2$s', 'revisions-digest' );
 		} elseif ( $total_changes < 5 ) {
 			/* translators: 1: Author name or list of names, 2: Relative time, eg. "today" or "3 days ago". */
 			$text = __( '%1$s made small changes %2$s', 'revisions-digest' );

@@ -56,6 +56,9 @@ function uninstall_site(): void {
 	// Stored AI summaries.
 	delete_post_meta_by_key( '_revisions_digest_ai_summary' );
 
+	// Snapshots of terms, the featured image and tracked fields on revisions.
+	delete_post_meta_by_key( '_revisions_digest_snapshot' );
+
 	wp_clear_scheduled_hook( 'revisions_digest_send_emails' );
 	wp_clear_scheduled_hook( 'revisions_digest_build_network_summary' );
 	wp_clear_scheduled_hook( 'revisions_digest_generate_ai_summaries' );
