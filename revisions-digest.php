@@ -3,20 +3,22 @@
  * Revisions Digest plugin for WordPress
  *
  * @package   revisions-digest
- * @link      https://github.com/johnbillion/revisions-digest
- * @author    John Blackbourn <john@johnblackbourn.com>
- * @copyright 2017 John Blackbourn
+ * @link      https://github.com/adamsilverstein/revisions-digest
+ * @author    John Blackbourn and Adam Silverstein
+ * @copyright 2017 John Blackbourn, 2025-2026 Adam Silverstein
  * @license   GPL v2 or later
  *
- * Plugin Name:     Revisions Digest
- * Plugin URI:      https://wordpress.org/plugins/revisions-digest
- * Description:     Digests of revisions.
- * Version:         0.1.0
- * Author:          John Blackbourn
- * Author URI:      https://johnblackbourn.com
- * Text Domain:     revisions-digest
- * Domain Path:     /languages
- * Requires PHP:    7.1
+ * Plugin Name:       Revisions Digest
+ * Plugin URI:        https://wordpress.org/plugins/revisions-digest
+ * Description:       Digests of content changes, built from revisions and delivered by dashboard widget, email, RSS, REST API, WP-CLI and webhooks.
+ * Version:           1.0.0
+ * Requires at least: 6.0
+ * Requires PHP:      7.4
+ * Author:            John Blackbourn, Adam Silverstein
+ * Author URI:        https://github.com/adamsilverstein/revisions-digest
+ * License:           GPL-2.0-or-later
+ * License URI:       https://www.gnu.org/licenses/gpl-2.0.html
+ * Text Domain:       revisions-digest
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -39,6 +41,11 @@ use WP_Error;
 use Text_Diff;
 use Text_Diff_Renderer;
 use WP_Text_Diff_Renderer_Table;
+
+/**
+ * Plugin version, used to bust asset caches.
+ */
+const VERSION = '1.0.0';
 
 // Include the Digest helper class.
 require_once __DIR__ . '/includes/class-digest.php';
@@ -100,14 +107,14 @@ function enqueue_dashboard_assets( string $hook_suffix ): void {
 		'revisions-digest-widget',
 		$plugin_url . 'assets/css/widget.css',
 		[],
-		'0.1.0'
+		VERSION
 	);
 
 	wp_enqueue_script(
 		'revisions-digest-widget',
 		$plugin_url . 'assets/js/widget.js',
 		[ 'wp-api-fetch', 'wp-i18n' ],
-		'0.1.0',
+		VERSION,
 		true
 	);
 
@@ -130,14 +137,14 @@ function enqueue_dashboard_assets( string $hook_suffix ): void {
 			'revisions-digest-subscriptions',
 			$plugin_url . 'assets/css/subscriptions.css',
 			[],
-			'0.1.0'
+			VERSION
 		);
 
 		wp_enqueue_script(
 			'revisions-digest-subscriptions',
 			$plugin_url . 'assets/js/subscriptions.js',
 			[],
-			'0.1.0',
+			VERSION,
 			true
 		);
 

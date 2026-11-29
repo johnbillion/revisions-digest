@@ -69,7 +69,7 @@ The plugin is contained in a single file (`revisions-digest.php`) using the `Rev
 ## Coding Standards
 
 - Uses WordPress coding standard with WordPress-Docs
-- PHP 7.1+ with `declare(strict_types=1)`
+- PHP 7.4+ with `declare(strict_types=1)`
 - Uses type hints for parameters and return types
 - Indentation: tabs (4 spaces width)
 - Text domain: `revisions-digest`

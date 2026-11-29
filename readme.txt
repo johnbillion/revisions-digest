@@ -1,0 +1,92 @@
+=== Revisions Digest ===
+Contributors: johnbillion, adamsilverstein
+Tags: revisions, digest, changes, email, notifications
+Requires at least: 6.0
+Tested up to: 7.2
+Requires PHP: 7.4
+Stable tag: 1.0.0
+License: GPLv2 or later
+License URI: https://www.gnu.org/licenses/gpl-2.0.html
+
+See what changed on your site and who changed it, with digests of content changes built from revisions.
+
+== Description ==
+
+Revisions Digest builds a digest of recent content changes from your post revisions. It answers "what changed on this site recently, and who changed it?" without opening the revisions screen for every page. It is a good fit for documentation sites, handbooks and any site where several people edit published content.
+
+For the chosen period (day, week or month) a digest lists:
+
+* **Edited content** - a diff of the title, excerpt and content between the oldest and newest revision in the period, and who made the changes.
+* **New content** - posts first published in the period.
+* **Removed content** - posts moved to the trash in the period.
+
+= Ways to read a digest =
+
+* **Dashboard widget** - a Recent Changes widget with expandable diffs and Today, This Week and This Month views.
+* **Email** - subscribe to a daily, weekly or monthly email from the widget. Every email has a one-click unsubscribe link.
+* **RSS feed** - an optional feed for logged in users.
+* **REST API** - `GET /wp-json/revisions-digest/v1/digest` for users who can edit posts.
+* **WP-CLI** - `wp revisions-digest list` with table, JSON, CSV and YAML output.
+* **Webhooks** - a JSON summary POSTed to the URLs you choose once per period. It works with Slack incoming webhooks as is.
+
+= Settings =
+
+Settings are under Settings > Reading:
+
+* **Period** - how far back the widget, feed and webhooks look.
+* **Post types** - which public post types are included. Pages only by default.
+* **Watch list** - limit the digest to specific posts, or to posts in specific terms.
+* **Webhooks** - the URLs that receive the summary.
+* **RSS feed** - turn the feed on or off.
+
+= For developers =
+
+The `RevisionsDigest\Digest` class returns the same data every channel uses, grouped by post, date, user or taxonomy. Filters are available for the post types, the watch list, the cache lifetime and the webhook payload. See the [GitHub repository](https://github.com/adamsilverstein/revisions-digest) for the full documentation, and to report bugs or contribute.
+
+== Installation ==
+
+1. Install the plugin from the Plugins screen, or upload the `revisions-digest` folder to `/wp-content/plugins/`.
+2. Activate Revisions Digest on the Plugins screen.
+3. Open the dashboard to see the Recent Changes widget.
+4. Visit Settings > Reading to choose the period, the post types and the other options.
+
+== Frequently Asked Questions ==
+
+= Which content is included? =
+
+Pages only, by default. Choose other post types under Settings > Reading > Revisions Digest Post Types. Revisions must be enabled for a post type for its edits to appear.
+
+= A page I edited is not in the digest. Why? =
+
+Digests are cached for up to an hour and refreshed when content is saved, so check the selected period first. An edit also needs revisions to compare: if revisions are disabled, or limited to a single revision with `WP_POST_REVISIONS`, there is nothing to build a diff from.
+
+= Who can see the digest? =
+
+The dashboard widget is shown to every user who can open the dashboard. Email subscriptions and the REST API need a user who can edit posts. The RSS feed needs a logged in user.
+
+= Emails are not arriving. What should I check? =
+
+Emails are sent by an hourly WP-Cron event using `wp_mail()`. Make sure WP-Cron is running and that the site can send email. Use Send Test next to a subscription in the widget to check delivery.
+
+= Can I follow only some pages? =
+
+Yes. Add post IDs or term IDs to the watch list under Settings > Reading and the digest only includes those posts and any post in those terms.
+
+= Does the plugin send data anywhere? =
+
+Only to the webhook URLs you add yourself, and to the email addresses that subscribe. Nothing is sent by default.
+
+== Screenshots ==
+
+1. The Recent Changes dashboard widget, with diffs for edited pages and the email subscription form.
+2. The Revisions Digest settings on the Reading settings screen.
+
+== Changelog ==
+
+= 1.0.0 =
+
+* First release on WordPress.org.
+* Dashboard widget with day, week and month views.
+* Email subscriptions, RSS feed, REST API endpoint, WP-CLI command and webhooks.
+* Watch list and post type settings.
+* Requires WordPress 6.0 and PHP 7.4.

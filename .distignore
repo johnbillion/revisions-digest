@@ -4,7 +4,9 @@
 .cursor/
 .github/
 .husky/
+.wordpress-org/
 bin/
+build/
 examples/
 node_modules/
 tests/
@@ -12,12 +14,16 @@ vendor/
 
 # Files
 .DS_Store
+.distignore
 .editorconfig
 .eslintrc.json
+.git
+.gitattributes
 .gitignore
+.phpunit.result.cache
 .stylelintrc.json
-.travis.yml
 CLAUDE.md
+README.md
 composer.json
 composer.lock
 package.json
@@ -26,3 +32,4 @@ phpcs.xml.dist
 phpstan-bootstrap.php
 phpstan.neon
 phpunit.xml.dist
+*.zip

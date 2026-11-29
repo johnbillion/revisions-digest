@@ -133,7 +133,9 @@
 }
 
 .revisions-digest-widget table.diff td {
-	padding: 4px 8px;
+
+	/* Core positions the +/- marker in the left padding, so keep its 2em. */
+	padding: 4px 8px 4px 2em;
 	vertical-align: top;
 	word-wrap: break-word;
 }

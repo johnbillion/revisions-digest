@@ -1,86 +1,72 @@
 # Revisions Digest
 
-**This is a work in progress.**
+A WordPress plugin that builds digests of content changes from post revisions. It answers "what changed on this site recently, and who changed it?" without opening the revisions screen for every page - useful for documentation sites, handbooks and any site where several people edit published content.
 
-A WordPress plugin which generates digests of changes to content via their revisions. This allows users to keep track of changes to content which they may be interested in - for example changes to pages on a documentation website.
+<img src=".wordpress-org/screenshot-1.png" alt="The Recent Changes dashboard widget showing diffs for two edited pages and the email subscription form." width="420">
 
-Digests can be consumed via:
+## Contents
 
-* [x] A dashboard widget
-* [x] Email
-* [x] An RSS feed
-* [x] A REST API endpoint
+- [What a digest contains](#what-a-digest-contains)
+- [Ways to read a digest](#ways-to-read-a-digest)
+- [Settings](#settings)
+- [How a digest is built](#how-a-digest-is-built)
+- [PHP API](#php-api)
+- [Filters](#filters)
+- [Requirements](#requirements)
+- [Installation](#installation)
+- [Development](#development)
 
-The default duration for a digest is weekly. This can be changed to daily or monthly under **Settings → Reading → Revisions Digest Period**, which controls the dashboard widget and RSS feed.
+## What a digest contains
 
-## New Helper Class API
+For the chosen period (day, week or month) a digest lists:
 
-The plugin now includes a `Digest` helper class that encapsulates all revisions digest functionality with enhanced features:
+- **Edited content** - published posts with revisions in the period, with a diff of the title, excerpt and content between the oldest and newest revision, and the authors of those revisions.
+- **New content** - posts first published in the period.
+- **Removed content** - posts moved to the trash in the period.
 
-### Basic Usage
+Only pages are included by default. Other post types can be added in the settings.
 
-```php
-use RevisionsDigest\Digest;
+## Ways to read a digest
 
-// Create a digest for the last week (default)
-$digest = new Digest();
-$changes = $digest->get_changes();
+| Channel | Where | Who can use it |
+| --- | --- | --- |
+| Dashboard widget | **Dashboard → Recent Changes** | Anyone who can see the dashboard |
+| Email | Subscribe from the dashboard widget | Users who can edit posts |
+| RSS feed | `/feed/revisions-digest/` once enabled | Logged in users |
+| REST API | `GET /wp-json/revisions-digest/v1/digest` | Logged in users who can edit posts |
+| WP-CLI | `wp revisions-digest list` | Anyone with shell access |
+| Webhooks | JSON `POST` to the URLs you configure | Slack or any service that accepts a webhook |
 
-// Get changes with intelligent descriptions
-$described_changes = $digest->get_grouped_changes();
+### Dashboard widget
+
+The **Recent Changes** widget lists each changed post with a link to view it and a link to edit it. Expand an entry to see the diff. The **Today**, **This Week** and **This Month** buttons switch the period without reloading the page.
+
+### Email
+
+The widget includes an **Email Subscriptions** form. Enter an address, pick daily, weekly or monthly, and the digest is emailed on that schedule. Each subscription can be edited, deleted or sent immediately with **Send Test**, and every email carries a one-click unsubscribe link.
+
+Emails are sent by an hourly WP-Cron event, so delivery depends on WP-Cron running and on the site being able to send mail.
+
+### RSS feed
+
+Enable the feed under **Settings → Reading → Revisions Digest RSS Feed**. The feed URL is shown next to the setting once it is on. The feed covers the configured digest period, one item per changed post, and is only served to logged in users.
+
+### REST API
+
+```
+GET /wp-json/revisions-digest/v1/digest?period=week&group_by=post&page=1&per_page=10
 ```
 
-### Time Periods
+| Parameter | Values | Default |
+| --- | --- | --- |
+| `period` | `day`, `week`, `month` | `week` |
+| `group_by` | `post`, `date`, `user`, `taxonomy` | `post` |
+| `page` | 1 or higher | `1` |
+| `per_page` | 1 to 100 | `10` |
 
-```php
-// Get changes from different periods
-$day_digest = new Digest(Digest::PERIOD_DAY);
-$week_digest = new Digest(Digest::PERIOD_WEEK);
-$month_digest = new Digest(Digest::PERIOD_MONTH);
-```
+The response holds `period`, `group_by`, `count` and a `changes` array. Each change has `post_id`, `post_title`, `post_url`, `edit_url`, `authors` and the rendered diffs (`rendered`, `title_rendered`, `excerpt_rendered`). Totals are in the `X-WP-Total` and `X-WP-TotalPages` headers. Requests must be authenticated as a user who can edit posts.
 
-### Grouping Options
-
-```php
-// Group changes by different criteria
-$by_user = new Digest(Digest::PERIOD_WEEK, Digest::GROUP_BY_USER);
-$by_date = new Digest(Digest::PERIOD_WEEK, Digest::GROUP_BY_DATE);
-$by_post = new Digest(Digest::PERIOD_WEEK, Digest::GROUP_BY_POST);
-$by_taxonomy = new Digest(Digest::PERIOD_WEEK, Digest::GROUP_BY_TAXONOMY);
-```
-
-### Convenience Functions
-
-```php
-// Backward compatible function (still works)
-$changes = \RevisionsDigest\get_digest_changes();
-
-// New functions for enhanced functionality
-$period_changes = \RevisionsDigest\get_digest_changes_for_period(Digest::PERIOD_DAY);
-$described_changes = \RevisionsDigest\get_digest_with_descriptions(Digest::PERIOD_WEEK, Digest::GROUP_BY_USER);
-```
-
-### Intelligent Descriptions
-
-The class provides intelligent descriptions for changes:
-
-- "Adam made small changes yesterday"
-- "Sarah made major changes 3 days ago" 
-- "Thomas and Ann both made 5 changes in the last week"
-- "3 authors made 12 changes in the last month"
-
-## Features
-
-- **Full lifecycle**: edits, newly published content, and removed (trashed) content
-- **Multiple time periods**: day, week, month, or custom timeframes
-- **Flexible grouping**: by date, user, post, or taxonomy
-- **Intelligent descriptions**: contextual descriptions of who changed what and when
-- **Backward compatibility**: all existing functions continue to work unchanged
-- **Clean API**: object-oriented interface with sensible defaults
-
-## WP-CLI
-
-When WP-CLI is available the plugin registers a `revisions-digest` command:
+### WP-CLI
 
 ```bash
 # List recent changes (defaults: --period=week --group-by=post --format=table)
@@ -91,9 +77,11 @@ wp revisions-digest list --period=month --group-by=user --format=json
 wp revisions-digest flush-cache
 ```
 
-## Webhooks
+`--format` accepts `table`, `json`, `csv`, `yaml` and `count`.
 
-Add one or more http(s) URLs under **Settings → Reading → Revisions Digest Webhooks** (one per line). Once per digest period a JSON summary is POSTed to each URL:
+### Webhooks
+
+Add one or more http(s) URLs under **Settings → Reading → Revisions Digest Webhooks**, one per line. Once per digest period a JSON summary is POSTed to each URL:
 
 ```json
 {
@@ -104,80 +92,151 @@ Add one or more http(s) URLs under **Settings → Reading → Revisions Digest W
 }
 ```
 
-The top-level `text` field works directly with Slack incoming webhooks. Customize the body with the `revisions_digest_webhook_payload` filter.
+The top-level `text` field works directly with Slack incoming webhooks. Change the body with the `revisions_digest_webhook_payload` filter.
 
-## Minimum Requirements
+## Settings
 
-**PHP:** 7.1  
-**WordPress:** 4.8  
+All settings live under **Settings → Reading**.
+
+![The Revisions Digest settings on the Reading settings screen.](.wordpress-org/screenshot-2.png)
+
+| Setting | What it does |
+| --- | --- |
+| Revisions Digest Period | How far back the dashboard widget, RSS feed and webhooks look: daily, weekly (default) or monthly. |
+| Revisions Digest Webhooks | URLs that receive the JSON summary each period. |
+| Revisions Digest Watch List | Post IDs and term IDs to watch. When set, the digest only includes those posts and any post in those terms. Leave both empty to include everything. |
+| Revisions Digest Post Types | Which public post types are included. Pages only by default. |
+| Revisions Digest RSS Feed | Turns the RSS feed on. |
+
+## How a digest is built
+
+Every channel goes through the same `Digest` class, so they all report the same changes.
+
+```mermaid
+flowchart TD
+    consumers["Widget, email, RSS, REST API,<br>WP-CLI or webhook asks for a digest"] --> cache{"Cached copy<br>for these settings?"}
+    cache -- yes --> done["Return the digest"]
+    cache -- no --> query["Find published posts modified in the period<br>(post types setting)"]
+    query --> watch["Keep only watched posts and terms<br>(when a watch list is set)"]
+    watch --> revisions["For each post, load the revisions made in the period<br>plus the last one before it"]
+    revisions --> bounds["Take the oldest and newest of those revisions"]
+    bounds --> diff["Diff title, excerpt and content<br>and collect the revision authors"]
+    diff --> lifecycle["Add posts published or trashed in the period"]
+    lifecycle --> group["Group by post, date, user or taxonomy"]
+    group --> store["Cache for one hour"]
+    store --> done
+```
+
+The revision from just before the period is the baseline, so the diff shows everything that changed during the period and nothing older. A post needs at least two revisions in that window to appear as an edit.
+
+Digests are cached in a transient for an hour. The cache is cleared whenever a post is saved or deleted, and `wp revisions-digest flush-cache` clears it by hand.
+
+## PHP API
+
+The `RevisionsDigest\Digest` class is the entry point for custom integrations.
+
+```php
+use RevisionsDigest\Digest;
+
+// Changes from the last week, one entry per post (the defaults).
+$digest  = new Digest();
+$changes = $digest->get_changes();
+
+// A different period and grouping.
+$digest  = new Digest( Digest::PERIOD_MONTH, Digest::GROUP_BY_USER );
+$changes = $digest->get_changes();
+
+// Everything since a custom timestamp.
+$digest  = new Digest( Digest::PERIOD_WEEK, Digest::GROUP_BY_POST, strtotime( '-3 days' ) );
+$changes = $digest->get_changes();
+```
+
+Periods: `Digest::PERIOD_DAY`, `Digest::PERIOD_WEEK`, `Digest::PERIOD_MONTH`.
+
+Grouping: `Digest::GROUP_BY_POST`, `Digest::GROUP_BY_DATE`, `Digest::GROUP_BY_USER`, `Digest::GROUP_BY_TAXONOMY`.
+
+`get_grouped_changes()` returns the same changes with a plain language `description` added, eg. "Sarah made major changes 3 days ago" or "3 authors made 12 changes in the last month".
+
+Function wrappers are available too:
+
+```php
+$changes = \RevisionsDigest\get_digest_changes();
+$changes = \RevisionsDigest\get_digest_changes_for_period( Digest::PERIOD_DAY );
+$changes = \RevisionsDigest\get_digest_with_descriptions( Digest::PERIOD_WEEK, Digest::GROUP_BY_USER );
+```
+
+## Filters
+
+| Filter | Purpose |
+| --- | --- |
+| `revisions_digest_post_types` | Change the post types included in the digest. |
+| `revisions_digest_watch` | Change the watch list (`post_ids` and `term_ids`). |
+| `revisions_digest_cache_ttl` | Change how long a digest is cached, in seconds. Return `0` to turn caching off. |
+| `revisions_digest_webhook_payload` | Change the JSON body sent to webhooks. |
+
+## Requirements
+
+- WordPress 6.0 or later
+- PHP 7.4 or later
+- Revisions enabled for the post types you want to track
+
+## Installation
+
+1. Upload the `revisions-digest` folder to `/wp-content/plugins/`, or install the zip from **Plugins → Add New → Upload Plugin**.
+2. Activate **Revisions Digest** on the **Plugins** screen.
+3. Open the dashboard to see the **Recent Changes** widget, and visit **Settings → Reading** to adjust the settings.
 
 ## Development
 
-### Requirements
-
-Development tooling (PHPStan, PHPCS, PHPUnit) requires **PHP 7.4+**. The runtime requirement remains PHP 7.1 for production use.
-
-### Installation
-
-Install PHP dependencies:
+Install the dependencies:
 
 ```bash
 composer install
-```
-
-Install JavaScript/CSS development dependencies:
-
-```bash
 npm install
 ```
 
-### Linting
-
-This project uses WordPress coding standards for both PHP and JavaScript/CSS.
-
-**PHP Linting:**
+### Linting and static analysis
 
 ```bash
-# Check for issues
-composer lint
-
-# Auto-fix issues
+composer lint        # PHPCS, WordPress coding standards
 composer lint:fix
-```
-
-**JavaScript/CSS Linting:**
-
-```bash
-# Check for issues
-npm run lint
-
-# Auto-fix issues
+composer phpstan     # PHPStan
+npm run lint         # ESLint and Stylelint
 npm run lint:fix
 ```
 
-### Static Analysis
+[husky](https://typicode.github.io/husky/) and [lint-staged](https://github.com/lint-staged/lint-staged) run the linters on staged files before each commit. The hook is installed by `npm install`.
 
-This project uses [PHPStan](https://phpstan.org/) for static analysis at level 5.
+### Tests
 
-```bash
-# Run PHPStan
-composer phpstan
-```
-
-### Pre-commit Hooks
-
-This project uses [husky](https://typicode.github.io/husky/) and [lint-staged](https://github.com/lint-staged/lint-staged) to automatically run linters on staged files before each commit. After running `npm install`, the pre-commit hook will be installed automatically.
-
-### Running Tests
-
-First, set up the WordPress test suite:
+Set up the WordPress test suite once:
 
 ```bash
 bin/install-wp-tests.sh <db-name> <db-user> <db-pass> [db-host] [wp-version]
 ```
 
-Then run tests:
+Then run the tests:
 
 ```bash
 ./vendor/bin/phpunit
 ```
+
+### Building the plugin zip
+
+```bash
+npm run plugin-zip
+```
+
+This writes `build/revisions-digest.zip`, leaving out everything listed in `.distignore`. The wordpress.org deploy workflow applies the same file, so the zip holds exactly what a release ships.
+
+### Releasing
+
+Publishing a GitHub release runs `.github/workflows/deploy-to-wordpress-org.yml`, which pushes the tagged code to the wordpress.org plugin repository along with the icon, banner and screenshots in `.wordpress-org`. Before tagging, update the version in `revisions-digest.php` (the header and the `VERSION` constant), `package.json` and the `Stable tag` in `readme.txt`.
+
+## Credits
+
+Created by [John Blackbourn](https://johnblackbourn.com/) and maintained by [Adam Silverstein](https://github.com/adamsilverstein).
+
+## License
+
+GPL-2.0-or-later. See [LICENSE](LICENSE).
