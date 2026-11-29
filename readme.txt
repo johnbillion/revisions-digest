@@ -39,6 +39,7 @@ Settings are under Settings > Reading:
 * **Watch list** - limit the digest to specific posts, or to posts in specific terms.
 * **Webhooks** - the URLs that receive the summary.
 * **RSS feed** - turn the feed on or off.
+* **AI summaries** - add an AI-generated one-sentence summary to each edited post. Off by default.
 
 = For developers =
 
@@ -97,7 +98,13 @@ Yes. When adding or editing a subscription in the widget, open "Limit what this 
 
 = Does the plugin send data anywhere? =
 
-Only to the webhook URLs you add yourself, and to the email addresses that subscribe. Nothing is sent by default.
+Only to the webhook URLs you add yourself, to the email addresses that subscribe, and, if an administrator turns on AI summaries, to the site's AI provider. Nothing is sent by default.
+
+= How do AI summaries work? =
+
+When an administrator turns on Settings > Reading > Revisions Digest AI Summaries, each edited post gets a one-sentence summary, labelled as AI-generated, in the widget, email, feed, REST API and webhooks. The plugin ships no model and stores no API keys: summaries come from the WordPress AI client (WordPress 7.0 and later) or from a plugin using the `revisions_digest_ai_summary` filter. Without either, nothing changes.
+
+For each edited, published post without a password, the title and the changed lines (as plain text, capped at 6,000 characters together) are sent to that provider. Summaries are generated in the background by WP-Cron, a few at a time, once per change, and stored. With `DISABLE_WP_CRON` set they are generated when your server's cron runs. Test emails only include summaries that already exist. Summaries are only shown to people who can already see that change.
 
 == Screenshots ==
 
@@ -108,6 +115,7 @@ Only to the webhook URLs you add yourself, and to the email addresses that subsc
 
 = 1.2.0 =
 
+* Add optional AI summaries of each edited post, from the WordPress AI client or the `revisions_digest_ai_summary` filter. Off by default.
 * Each email subscription can choose its own scope: content types, authors, and watched posts and terms. Subscriptions with no scope keep using the site-wide settings.
 * Show block-aware diffs: changed text without block markup, attribute changes in words, and added, removed and moved blocks. Classic content keeps the line diff. Turn it off with the `revisions_digest_block_diffs` filter.
 * Add `diff_format` to REST API changes.

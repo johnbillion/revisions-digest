@@ -31,6 +31,7 @@ package.json
 package-lock.json
 phpcs.xml.dist
 phpstan-bootstrap.php
+phpstan-ai-client-stubs.php
 phpstan.neon
 phpunit.xml.dist
 *.zip

@@ -7,6 +7,7 @@ parameters:
 	scanFiles:
 		- vendor/php-stubs/wordpress-stubs/wordpress-stubs.php
 		- vendor/php-stubs/wp-cli-stubs/wp-cli-stubs.php
+		- phpstan-ai-client-stubs.php
 	bootstrapFiles:
 		- phpstan-bootstrap.php
 	ignoreErrors:

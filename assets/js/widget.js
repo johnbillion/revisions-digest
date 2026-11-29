@@ -249,6 +249,18 @@
 					'</p>';
 			}
 
+			// Model output: always escaped, and labelled as AI-generated.
+			if (change.ai_summary) {
+				html +=
+					'<p class="revisions-digest-ai-summary"><strong>' +
+					escapeHtml(
+						__('AI-generated summary:', 'revisions-digest')
+					) +
+					'</strong> ' +
+					escapeHtml(change.ai_summary) +
+					'</p>';
+			}
+
 			// Authors and collapsible diff
 			const authorNames = change.authors.map(function (author) {
 				// Names arrive entity-encoded; decode so they are not escaped twice.

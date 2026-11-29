@@ -63,6 +63,9 @@ require_once __DIR__ . '/includes/subscription-scope.php';
 // Include the REST controller class.
 require_once __DIR__ . '/includes/class-rest-controller.php';
 
+// Include the optional AI summaries, off unless an administrator turns them on.
+require_once __DIR__ . '/includes/class-ai-summaries.php';
+
 // Include and register the Abilities API integration.
 require_once __DIR__ . '/includes/class-abilities.php';
 
@@ -624,6 +627,8 @@ function render_widget_content( array $changes, int $omitted = 0 ): void {
 			if ( ! empty( $diffstat_parts ) ) {
 				echo '<p class="revisions-digest-diffstat">' . implode( ' ', $diffstat_parts ) . '</p>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 			}
+
+			AI_Summaries::render_summary( $change );
 
 			$authors = array_filter(
 				array_map(
@@ -2500,6 +2505,8 @@ function get_email_content( array $changes, string $unsubscribe_url = '', int $o
 				</p>
 				<?php endif; ?>
 
+				<?php AI_Summaries::render_summary( $change, 'background: #f0f6fc; border-left: 4px solid #72aee6; padding: 8px 12px;' ); ?>
+
 				<?php $change_type = $change['type'] ?? 'modified'; ?>
 				<?php if ( 'added' === $change_type ) : ?>
 					<p class="status"><?php esc_html_e( 'New content published in this period.', 'revisions-digest' ); ?></p>
@@ -3467,6 +3474,7 @@ function render_feed(): void {
 			<?php endforeach; ?>
 			<?php $change_type = $change['type'] ?? 'modified'; ?>
 		<description><![CDATA[
+			<?php AI_Summaries::render_summary( $change ); ?>
 			<?php if ( 'added' === $change_type ) : ?>
 				<p><?php esc_html_e( 'New content published in this period.', 'revisions-digest' ); ?></p>
 			<?php elseif ( 'removed' === $change_type ) : ?>
