@@ -270,6 +270,46 @@ function enqueue_dashboard_assets( string $hook_suffix ): void {
 }
 
 /**
+ * Get the URL of the revisions screen for a change.
+ *
+ * Only edits have a revision to open: added and removed entries carry the
+ * post itself rather than a revision. The URL compares the earliest and
+ * latest revisions in the period, matching the diff shown for the entry.
+ *
+ * @since 1.1.0
+ *
+ * @param array<mixed> $change A change entry from the digest.
+ * @return string Revision screen URL, or an empty string when there is none
+ *                or the current user cannot edit the post.
+ */
+function get_change_revision_url( array $change ): string {
+	$latest = $change['latest'] ?? null;
+	if ( ! $latest instanceof \WP_Post || ! wp_is_post_revision( $latest ) ) {
+		return '';
+	}
+
+	// Empty when the current user cannot edit the parent post.
+	$latest_url = (string) get_edit_post_link( $latest->ID, 'raw' );
+	if ( '' === $latest_url ) {
+		return '';
+	}
+
+	// Compare the same two revisions the entry's diff spans, when there are two.
+	$earliest = $change['earliest'] ?? null;
+	if ( $earliest instanceof \WP_Post && wp_is_post_revision( $earliest ) && $earliest->ID !== $latest->ID ) {
+		return add_query_arg(
+			[
+				'from' => $earliest->ID,
+				'to'   => $latest->ID,
+			],
+			admin_url( 'revision.php' )
+		);
+	}
+
+	return $latest_url;
+}
+
+/**
  * Dashboard widget callback.
  *
  * @param mixed $no_idea  The object passed to the callback.
@@ -396,8 +436,9 @@ function render_widget_content( array $changes ): void {
 			echo '<div class="activity-block">';
 
 			// Either URL can be missing, eg. for a post deleted while its cached entry is still served.
-			$post_url = get_permalink( $change['post_id'] );
-			$edit_url = get_edit_post_link( $change['post_id'] );
+			$post_url     = get_permalink( $change['post_id'] );
+			$edit_url     = get_edit_post_link( $change['post_id'] );
+			$revision_url = get_change_revision_url( $change );
 
 			echo '<h3>';
 			if ( $post_url ) {
@@ -414,6 +455,13 @@ function render_widget_content( array $changes ): void {
 					' <a href="%1$s" class="revisions-digest-edit-link">%2$s</a>',
 					esc_url( $edit_url ),
 					esc_html__( 'Edit', 'revisions-digest' )
+				);
+			}
+			if ( $revision_url ) {
+				printf(
+					' <a href="%1$s" class="revisions-digest-edit-link revisions-digest-revision-link">%2$s</a>',
+					esc_url( $revision_url ),
+					esc_html__( 'Revisions', 'revisions-digest' )
 				);
 			}
 			echo '</h3>';

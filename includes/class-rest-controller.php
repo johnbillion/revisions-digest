@@ -143,11 +143,15 @@ class REST_Controller extends WP_REST_Controller {
 			// False when the post was deleted while its cached entry is still served.
 			$post_url = get_permalink( $change['post_id'] );
 
+			// Empty for added and removed entries, and when the user cannot edit the post.
+			$revision_url = get_change_revision_url( $change );
+
 			$item = [
 				'post_id'          => $change['post_id'],
 				'post_title'       => get_the_title( $change['post_id'] ),
 				'post_url'         => false === $post_url ? null : $post_url,
 				'edit_url'         => get_edit_post_link( $change['post_id'], 'raw' ),
+				'revision_url'     => '' === $revision_url ? null : $revision_url,
 				'rendered'         => $change['rendered'],
 				'title_rendered'   => $change['title_rendered'] ?? '',
 				'excerpt_rendered' => $change['excerpt_rendered'] ?? '',
@@ -269,6 +273,11 @@ class REST_Controller extends WP_REST_Controller {
 							],
 							'edit_url'         => [
 								'description' => __( 'URL to edit the post, if the current user can.', 'revisions-digest' ),
+								'type'        => [ 'string', 'null' ],
+								'format'      => 'uri',
+							],
+							'revision_url'     => [
+								'description' => __( 'URL of the revisions screen comparing the changes in the period, if the current user can edit the post.', 'revisions-digest' ),
 								'type'        => [ 'string', 'null' ],
 								'format'      => 'uri',
 							],

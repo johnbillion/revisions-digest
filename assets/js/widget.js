@@ -187,6 +187,14 @@
 					escapeHtml(__('Edit', 'revisions-digest')) +
 					'</a>';
 			}
+			if (change.revision_url) {
+				html +=
+					' <a href="' +
+					escapeHtml(change.revision_url) +
+					'" class="revisions-digest-edit-link revisions-digest-revision-link">' +
+					escapeHtml(__('Revisions', 'revisions-digest')) +
+					'</a>';
+			}
 			html += '</h3>';
 
 			// Authors and collapsible diff
