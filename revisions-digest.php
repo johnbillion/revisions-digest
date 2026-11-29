@@ -466,6 +466,39 @@ function render_widget_content( array $changes ): void {
 			}
 			echo '</h3>';
 
+			$diffstat       = get_change_diffstat( $change );
+			$diffstat_parts = [];
+
+			if ( $diffstat['added'] > 0 ) {
+				$diffstat_parts[] = sprintf(
+					'<span class="revisions-digest-added">%s</span>',
+					esc_html(
+						sprintf(
+							/* translators: %s: number of lines added */
+							_n( '%s line added', '%s lines added', $diffstat['added'], 'revisions-digest' ),
+							number_format_i18n( $diffstat['added'] )
+						)
+					)
+				);
+			}
+
+			if ( $diffstat['removed'] > 0 ) {
+				$diffstat_parts[] = sprintf(
+					'<span class="revisions-digest-removed">%s</span>',
+					esc_html(
+						sprintf(
+							/* translators: %s: number of lines removed */
+							_n( '%s line removed', '%s lines removed', $diffstat['removed'], 'revisions-digest' ),
+							number_format_i18n( $diffstat['removed'] )
+						)
+					)
+				);
+			}
+
+			if ( ! empty( $diffstat_parts ) ) {
+				echo '<p class="revisions-digest-diffstat">' . implode( ' ', $diffstat_parts ) . '</p>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+			}
+
 			$authors = array_filter(
 				array_map(
 					function ( int $user_id ) {
@@ -542,6 +575,24 @@ function render_widget_content( array $changes ): void {
 	if ( current_user_can_view_digest() ) {
 		render_subscription_section();
 	}
+}
+
+/**
+ * Get the lines added and removed for a change.
+ *
+ * The counts are stored on the entry when the digest is computed. Entries
+ * cached before the counts existed report zero for both.
+ *
+ * @since 1.1.0
+ *
+ * @param array<mixed> $change A change entry from the digest.
+ * @return array{added: int, removed: int} Line counts.
+ */
+function get_change_diffstat( array $change ): array {
+	return [
+		'added'   => is_numeric( $change['lines_added'] ?? null ) ? (int) $change['lines_added'] : 0,
+		'removed' => is_numeric( $change['lines_removed'] ?? null ) ? (int) $change['lines_removed'] : 0,
+	];
 }
 
 /**
@@ -678,12 +729,14 @@ function render_subscription_list( array $subscriptions, string $nonce ): void {
  *     @type array ...$0 {
  *         Data about the changes
  *
- *         @type int       $post_id  The post ID
- *         @type WP_Post   $earliest The earliest revision.
- *         @type WP_Post   $latest   The latest revision.
- *         @type Text_Diff $diff     The diff object.
- *         @type string    $rendered The rendered diff.
- *         @type int[]     $authors  The IDs of authors of the changes.
+ *         @type int       $post_id       The post ID
+ *         @type WP_Post   $earliest      The earliest revision.
+ *         @type WP_Post   $latest        The latest revision.
+ *         @type Text_Diff $diff          The diff object.
+ *         @type string    $rendered      The rendered diff.
+ *         @type int[]     $authors       The IDs of authors of the changes.
+ *         @type int       $lines_added   Lines added across the content, title and excerpt.
+ *         @type int       $lines_removed Lines removed across the content, title and excerpt.
  *     }
  * }
  */

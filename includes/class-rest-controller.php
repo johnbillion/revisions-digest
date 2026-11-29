@@ -123,7 +123,8 @@ class REST_Controller extends WP_REST_Controller {
 		$response_data = [];
 
 		foreach ( $changes as $change ) {
-			$authors = array_filter(
+			$diffstat = get_change_diffstat( $change );
+			$authors  = array_filter(
 				array_map(
 					function ( int $user_id ) {
 						$user = get_userdata( $user_id );
@@ -155,6 +156,8 @@ class REST_Controller extends WP_REST_Controller {
 				'rendered'         => $change['rendered'],
 				'title_rendered'   => $change['title_rendered'] ?? '',
 				'excerpt_rendered' => $change['excerpt_rendered'] ?? '',
+				'lines_added'      => $diffstat['added'],
+				'lines_removed'    => $diffstat['removed'],
 				'authors'          => array_values( $authors ),
 				'time_ago'         => get_change_time_ago( $change ),
 				'modified_gmt'     => $this->get_modified_gmt_for_response( $change ),
@@ -292,6 +295,16 @@ class REST_Controller extends WP_REST_Controller {
 							'excerpt_rendered' => [
 								'description' => __( 'Rendered diff of the post excerpt.', 'revisions-digest' ),
 								'type'        => 'string',
+							],
+							'lines_added'      => [
+								'description' => __( 'Lines added across the content, title and excerpt.', 'revisions-digest' ),
+								'type'        => 'integer',
+								'minimum'     => 0,
+							],
+							'lines_removed'    => [
+								'description' => __( 'Lines removed across the content, title and excerpt.', 'revisions-digest' ),
+								'type'        => 'integer',
+								'minimum'     => 0,
 							],
 							'authors'          => [
 								'description' => __( 'Authors of the changes.', 'revisions-digest' ),
