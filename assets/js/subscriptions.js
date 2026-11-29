@@ -29,10 +29,11 @@
 		}, 5000);
 	}
 
+	// Escapes quotes too, so the result is safe inside a quoted attribute value.
 	function escapeHtml(text) {
 		const div = document.createElement('div');
 		div.textContent = text;
-		return div.innerHTML;
+		return div.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#039;');
 	}
 
 	// Add subscription form.

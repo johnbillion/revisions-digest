@@ -35,6 +35,8 @@ declare( strict_types=1 );
 
 namespace RevisionsDigest;
 
+defined( 'ABSPATH' ) || exit;
+
 use WP_Query;
 use WP_Post;
 use WP_Error;
@@ -493,6 +495,13 @@ function get_updated_posts( int $timeframe ): array {
 	$default_types = get_option( 'revisions_digest_post_types', [ 'page' ] );
 	$post_types    = apply_filters( 'revisions_digest_post_types', $default_types );
 
+	// A filter may return a single slug. WP_Query treats an empty list as
+	// "post", so fall back to the default when nothing usable is left.
+	$post_types = array_values( array_filter( (array) $post_types ) );
+	if ( ! $post_types ) {
+		$post_types = [ 'page' ];
+	}
+
 	// Fetch IDs of all posts that have been modified within the time period.
 	$modified = new WP_Query(
 		[
@@ -508,6 +517,34 @@ function get_updated_posts( int $timeframe ): array {
 
 	return $modified->posts;
 }
+
+/**
+ * Stop autoloading the options that hold subscriber emails and webhook URLs.
+ *
+ * Covers options created before they were written with autoload off, and the
+ * webhook URLs option, which the Settings API creates autoloaded.
+ *
+ * @since 1.0.0
+ */
+function disable_sensitive_option_autoload(): void {
+	// Added in WordPress 6.4.
+	if ( ! function_exists( 'wp_set_options_autoload' ) ) {
+		return;
+	}
+
+	$autoloaded = wp_load_alloptions();
+	$options    = [];
+	foreach ( [ 'revisions_digest_subscriptions', 'revisions_digest_webhook_urls' ] as $option ) {
+		if ( isset( $autoloaded[ $option ] ) ) {
+			$options[] = $option;
+		}
+	}
+
+	if ( $options ) {
+		wp_set_options_autoload( $options, false );
+	}
+}
+add_action( 'admin_init', __NAMESPACE__ . '\disable_sensitive_option_autoload' );
 
 /**
  * Get all email subscriptions.
@@ -567,7 +604,7 @@ function add_email_subscription( array $data ) {
 		'user_id'    => $user_id,
 	];
 
-	update_option( 'revisions_digest_subscriptions', $subscriptions );
+	update_option( 'revisions_digest_subscriptions', $subscriptions, false );
 
 	return $id;
 }
@@ -609,7 +646,7 @@ function update_email_subscription( string $id, array $data ) {
 		$subscriptions[ $id ]['last_sent'] = intval( $data['last_sent'] );
 	}
 
-	update_option( 'revisions_digest_subscriptions', $subscriptions );
+	update_option( 'revisions_digest_subscriptions', $subscriptions, false );
 
 	return true;
 }
@@ -628,7 +665,7 @@ function delete_email_subscription( string $id ) {
 	}
 
 	unset( $subscriptions[ $id ] );
-	update_option( 'revisions_digest_subscriptions', $subscriptions );
+	update_option( 'revisions_digest_subscriptions', $subscriptions, false );
 
 	return true;
 }
@@ -739,10 +776,7 @@ register_activation_hook( __FILE__, __NAMESPACE__ . '\activate_cron_events' );
  * Clear cron events on plugin deactivation.
  */
 function deactivate_cron_events(): void {
-	$timestamp = wp_next_scheduled( 'revisions_digest_send_emails' );
-	if ( $timestamp ) {
-		wp_unschedule_event( $timestamp, 'revisions_digest_send_emails' );
-	}
+	wp_clear_scheduled_hook( 'revisions_digest_send_emails' );
 }
 register_deactivation_hook( __FILE__, __NAMESPACE__ . '\deactivate_cron_events' );
 
@@ -833,12 +867,210 @@ function webhook_due( int $last_sent, string $period ): bool {
  * Sanitize the webhook URLs setting.
  *
  * Accepts a newline/comma separated string (or array) and keeps only
- * valid http(s) URLs.
+ * http(s) URLs. URLs whose host is a loopback, private or link-local address
+ * are dropped. A URL whose host cannot be resolved right now is kept, since
+ * a DNS outage while saving must not delete a working webhook; delivery
+ * checks the host again.
  *
  * @param mixed $value The submitted value.
  * @return string[] Sanitized list of webhook URLs.
  */
 function sanitize_webhook_urls_setting( $value ): array {
+	$kept       = [];
+	$rejected   = false;
+	$unresolved = false;
+
+	foreach ( parse_webhook_urls( $value ) as $url ) {
+		$status = get_webhook_url_status( $url );
+
+		if ( 'unsafe' === $status ) {
+			$rejected = true;
+			continue;
+		}
+
+		if ( 'unresolved' === $status ) {
+			$unresolved = true;
+		}
+
+		$kept[] = $url;
+	}
+
+	// The callback can run twice for a new option, so only report once.
+	if ( function_exists( 'add_settings_error' ) && ! get_settings_errors( 'revisions_digest_webhook_urls' ) ) {
+		if ( $rejected ) {
+			add_settings_error(
+				'revisions_digest_webhook_urls',
+				'revisions_digest_webhook_urls_rejected',
+				__( 'One or more webhook URLs were not saved because they point to a local or private address, or use a port that is not allowed.', 'revisions-digest' )
+			);
+		}
+
+		if ( $unresolved ) {
+			add_settings_error(
+				'revisions_digest_webhook_urls',
+				'revisions_digest_webhook_urls_unresolved',
+				__( 'The host of one or more webhook URLs could not be resolved. They were saved, but check them for typos.', 'revisions-digest' ),
+				'warning'
+			);
+		}
+	}
+
+	return $kept;
+}
+
+/**
+ * Resolve a webhook host to an IPv4 address.
+ *
+ * @since 1.0.0
+ *
+ * @param string $host Host name or IPv4 literal.
+ * @return string|false The address, or false when the lookup fails.
+ */
+function resolve_webhook_host( string $host ) {
+	if ( false !== filter_var( $host, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4 ) ) {
+		return $host;
+	}
+
+	/**
+	 * Short-circuits the DNS lookup for a webhook host.
+	 *
+	 * @since 1.0.0
+	 *
+	 * @param string|false|null $ip   An IPv4 address, false for a failed lookup, or null to use DNS.
+	 * @param string            $host The host being resolved.
+	 */
+	$pre = apply_filters( 'revisions_digest_pre_resolve_webhook_host', null, $host );
+	if ( null !== $pre ) {
+		return is_string( $pre ) ? $pre : false;
+	}
+
+	$ip = gethostbyname( $host );
+
+	// gethostbyname() returns the host unchanged when the lookup fails.
+	return $ip === $host ? false : $ip;
+}
+
+/**
+ * Classify a webhook URL by where its host points.
+ *
+ * The checks that need no DNS run first (scheme, credentials, IPv6 literals,
+ * port), so a host that fails to resolve is only reported as 'unresolved'
+ * when the URL is otherwise acceptable. A host that resolves is then held
+ * to the plugin's link-local check and to core's own URL validation. When
+ * only core's lookup fails, the URL also counts as unresolved.
+ *
+ * @since 1.0.0
+ *
+ * @param string $url An http(s) URL.
+ * @return string 'safe', 'unsafe', or 'unresolved' when the host lookup failed.
+ */
+function get_webhook_url_status( string $url ): string {
+	$parts = wp_parse_url( $url );
+	if ( ! is_array( $parts ) || empty( $parts['host'] ) || ! in_array( strtolower( $parts['scheme'] ?? '' ), [ 'http', 'https' ], true ) ) {
+		return 'unsafe';
+	}
+
+	// Credentials in the URL, and IPv6 literals, are refused by the HTTP API.
+	if ( isset( $parts['user'] ) || isset( $parts['pass'] ) || false !== strpbrk( $parts['host'], ':#?[]' ) ) {
+		return 'unsafe';
+	}
+
+	$host      = trim( $parts['host'], '.' );
+	$home      = wp_parse_url( home_url() );
+	$same_host = is_array( $home ) && isset( $home['host'] ) && strtolower( $home['host'] ) === strtolower( $parts['host'] );
+
+	if ( isset( $parts['port'] ) ) {
+		/** This filter is documented in wp-includes/http.php */
+		$allowed_ports = apply_filters( 'http_allowed_safe_ports', [ 80, 443, 8080 ], $host, $url );
+		$port_allowed  = is_array( $allowed_ports ) && in_array( $parts['port'], $allowed_ports, true );
+
+		if ( ! $port_allowed && ! ( $same_host && isset( $home['port'] ) && $home['port'] === $parts['port'] ) ) {
+			return 'unsafe';
+		}
+	}
+
+	// The HTTP API does not restrict requests to the site's own host.
+	if ( $same_host ) {
+		return 'safe';
+	}
+
+	$ip = resolve_webhook_host( $host );
+	if ( false === $ip ) {
+		return 'unresolved';
+	}
+
+	/** This filter is documented in wp-includes/http.php */
+	if ( webhook_ip_is_link_local( $ip ) && ! apply_filters( 'http_request_host_is_external', false, $host, $url ) ) {
+		return 'unsafe';
+	}
+
+	// Delivery puts the URL through the same core check, so a URL that
+	// fails it here would be refused on every run.
+	if ( false !== wp_http_validate_url( $url ) ) {
+		return 'safe';
+	}
+
+	// Core does its own lookup. If the address resolved above is public, the
+	// refusal comes from that lookup failing or disagreeing, so keep the URL.
+	$is_public = false !== filter_var( $ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4 | FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE );
+
+	return $is_public ? 'unresolved' : 'unsafe';
+}
+
+/**
+ * Whether an IPv4 address is link-local (169.254.0.0/16).
+ *
+ * @since 1.0.0
+ *
+ * @param string $ip An IPv4 address.
+ * @return bool Whether the address is link-local.
+ */
+function webhook_ip_is_link_local( string $ip ): bool {
+	return 0 === strpos( $ip, '169.254.' );
+}
+
+/**
+ * Whether a webhook URL points at a link-local address.
+ *
+ * Checked before each delivery because core's URL validation only refuses
+ * the range in recent releases. On those older versions this is best
+ * effort: the HTTP transport resolves the host again for the request, so a
+ * host whose DNS answer changes between the two lookups is not caught.
+ *
+ * @since 1.0.0
+ *
+ * @param string $url An http(s) URL.
+ * @return bool Whether the URL's host is, or resolves to, a link-local address.
+ */
+function webhook_url_is_link_local( string $url ): bool {
+	$host = wp_parse_url( $url, PHP_URL_HOST );
+	if ( ! is_string( $host ) || '' === $host ) {
+		return false;
+	}
+
+	$host = trim( $host, '.' );
+	$ip   = resolve_webhook_host( $host );
+	if ( false === $ip || ! webhook_ip_is_link_local( $ip ) ) {
+		return false;
+	}
+
+	/** This filter is documented in wp-includes/http.php */
+	return ! apply_filters( 'http_request_host_is_external', false, $host, $url );
+}
+
+/**
+ * Parse a webhook URL list without resolving the hosts.
+ *
+ * Used when reading the stored setting, where a DNS lookup per URL is not
+ * wanted. Delivery goes through wp_safe_remote_post(), which refuses unsafe
+ * hosts at request time.
+ *
+ * @since 1.0.0
+ *
+ * @param mixed $value A newline/comma separated string, or an array.
+ * @return string[] List of http(s) URLs.
+ */
+function parse_webhook_urls( $value ): array {
 	if ( is_string( $value ) ) {
 		$value = preg_split( '/[\r\n,]+/', $value );
 		if ( false === $value ) {
@@ -927,7 +1159,7 @@ function build_webhook_payload( array $changes ): array {
  * @return void
  */
 function send_digest_webhooks(): void {
-	$urls = sanitize_webhook_urls_setting( get_option( 'revisions_digest_webhook_urls', [] ) );
+	$urls = parse_webhook_urls( get_option( 'revisions_digest_webhook_urls', [] ) );
 	if ( empty( $urls ) ) {
 		return;
 	}
@@ -937,26 +1169,233 @@ function send_digest_webhooks(): void {
 		return;
 	}
 
+	// A digest that failed everywhere is retried, but not on every run.
+	$retry = get_webhook_retry();
+	if ( time() < $retry['next_attempt'] ) {
+		return;
+	}
+
 	$payload = build_webhook_payload( get_digest_changes() );
 	$body    = (string) wp_json_encode( $payload );
 
-	foreach ( $urls as $url ) {
-		$response = wp_remote_post(
-			$url,
-			[
-				'timeout' => 10,
-				'headers' => [ 'Content-Type' => 'application/json' ],
-				'body'    => $body,
-			]
-		);
+	$delivered = false;
+	$failures  = [];
 
-		if ( is_wp_error( $response ) && defined( 'WP_DEBUG' ) && WP_DEBUG ) {
+	foreach ( $urls as $url ) {
+		$result = deliver_webhook( $url, $body );
+
+		if ( true === $result ) {
+			$delivered = true;
+			continue;
+		}
+
+		$failures[ $url ] = [
+			'time'    => time(),
+			'message' => $result->get_error_message(),
+		];
+
+		if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
 			// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
-			error_log( 'Revisions Digest webhook failed: ' . $response->get_error_message() );
+			error_log( 'Revisions Digest webhook failed: ' . $result->get_error_message() );
 		}
 	}
 
-	update_option( 'revisions_digest_webhook_last_sent', time() );
+	save_webhook_failures( $failures );
+
+	if ( $delivered ) {
+		delete_option( 'revisions_digest_webhook_retry' );
+		update_option( 'revisions_digest_webhook_last_sent', time() );
+		return;
+	}
+
+	// Nothing got through, so the digest stays due. When the period rolls
+	// over the record moves to the new digest, keeping the count so an
+	// endpoint that stays down is still only tried once a day.
+	$now = time();
+	if ( $retry['since'] <= 0 || ( $now - $retry['since'] ) >= get_period_interval( $period ) ) {
+		$retry['since'] = $now;
+	}
+
+	++$retry['failed_runs'];
+
+	// The first runs are retried on the next hourly run, later ones once a
+	// day (less a margin, so a cron run a few seconds early still counts).
+	$retry['next_attempt'] = $retry['failed_runs'] < WEBHOOK_HOURLY_RETRIES
+		? $now
+		: $now + DAY_IN_SECONDS - 10 * MINUTE_IN_SECONDS;
+
+	update_option( 'revisions_digest_webhook_retry', $retry, false );
+}
+
+/**
+ * Failed runs that are retried hourly before retries drop to once a day.
+ *
+ * @since 1.0.0
+ */
+const WEBHOOK_HOURLY_RETRIES = 3;
+
+/**
+ * Get the retry state of the digest that is waiting to be delivered.
+ *
+ * Only set while every webhook URL has failed for the pending digest.
+ *
+ * @since 1.0.0
+ *
+ * @return array{failed_runs: int, next_attempt: int, since: int} Consecutive failed runs, the earliest
+ *                                                                time of the next attempt, and when
+ *                                                                the first of those runs failed.
+ */
+function get_webhook_retry(): array {
+	$stored = get_option( 'revisions_digest_webhook_retry', [] );
+	$retry  = [
+		'failed_runs'  => 0,
+		'next_attempt' => 0,
+		'since'        => 0,
+	];
+
+	if ( is_array( $stored ) ) {
+		foreach ( array_keys( $retry ) as $key ) {
+			if ( isset( $stored[ $key ] ) && is_numeric( $stored[ $key ] ) ) {
+				$retry[ $key ] = (int) $stored[ $key ];
+			}
+		}
+	}
+
+	return $retry;
+}
+
+/**
+ * Store the last failed delivery per webhook URL.
+ *
+ * @since 1.0.0
+ *
+ * @param array<string, array{time: int, message: string}> $failures Failures keyed by webhook URL.
+ */
+function save_webhook_failures( array $failures ): void {
+	if ( $failures ) {
+		// Not autoloaded: the keys are webhook URLs, which can be bearer secrets.
+		update_option( 'revisions_digest_webhook_failures', $failures, false );
+	} else {
+		delete_option( 'revisions_digest_webhook_failures' );
+	}
+}
+
+/**
+ * Drop stored failures for webhook URLs that are no longer configured, and
+ * the retry wait, when the webhook URLs change.
+ *
+ * @since 1.0.0
+ *
+ * @param mixed $old_value The previous webhook URLs.
+ * @param mixed $value     The new webhook URLs.
+ */
+function prune_webhook_failures( $old_value, $value ): void {
+	// A corrected URL should be tried on the next run, not after the wait.
+	delete_option( 'revisions_digest_webhook_retry' );
+
+	$failures = get_webhook_failures();
+	if ( ! $failures ) {
+		return;
+	}
+
+	save_webhook_failures( array_intersect_key( $failures, array_flip( parse_webhook_urls( $value ) ) ) );
+}
+add_action( 'update_option_revisions_digest_webhook_urls', __NAMESPACE__ . '\prune_webhook_failures', 10, 2 );
+
+/**
+ * POST a digest payload to one webhook URL.
+ *
+ * A single request is made and redirects are not followed, so the payload
+ * only ever goes to the URL that was configured. Anything but a 2xx response
+ * is a failure.
+ *
+ * @since 1.0.0
+ *
+ * @param string $url  The webhook URL.
+ * @param string $body The JSON payload.
+ * @return true|WP_Error True when the endpoint accepted the payload.
+ */
+function deliver_webhook( string $url, string $body ) {
+	if ( webhook_url_is_link_local( $url ) ) {
+		return new WP_Error(
+			'revisions_digest_webhook_refused',
+			__( 'The URL points to a link-local address.', 'revisions-digest' )
+		);
+	}
+
+	// The safe variant refuses loopback and private hosts and unusual ports.
+	$response = wp_safe_remote_post(
+		$url,
+		[
+			'timeout'     => 10,
+			'redirection' => 0,
+			'headers'     => [ 'Content-Type' => 'application/json' ],
+			'body'        => $body,
+		]
+	);
+
+	if ( is_wp_error( $response ) ) {
+		return $response;
+	}
+
+	$code = (int) wp_remote_retrieve_response_code( $response );
+	if ( $code >= 200 && $code < 300 ) {
+		return true;
+	}
+
+	$location = wp_remote_retrieve_header( $response, 'location' );
+	$location = is_string( $location ) && '' !== $location
+		? esc_url_raw( \WP_Http::make_absolute_url( $location, $url ), [ 'http', 'https' ] )
+		: '';
+
+	if ( $code >= 300 && $code < 400 && '' !== $location ) {
+		return new WP_Error(
+			'revisions_digest_webhook_redirected',
+			sprintf(
+				/* translators: 1: HTTP status code, 2: URL the endpoint redirected to. */
+				__( 'The endpoint responded with HTTP status %1$d and redirects to %2$s. Redirects are not followed, so update the webhook URL if that address is correct.', 'revisions-digest' ),
+				$code,
+				$location
+			)
+		);
+	}
+
+	return new WP_Error(
+		'revisions_digest_webhook_http_error',
+		/* translators: %d: HTTP status code. */
+		sprintf( __( 'The endpoint responded with HTTP status %d.', 'revisions-digest' ), $code )
+	);
+}
+
+/**
+ * Get the last failed delivery for each webhook URL.
+ *
+ * @since 1.0.0
+ *
+ * @return array<string, array{time: int, message: string}> Failures keyed by webhook URL.
+ */
+function get_webhook_failures(): array {
+	$stored = get_option( 'revisions_digest_webhook_failures', [] );
+	if ( ! is_array( $stored ) ) {
+		return [];
+	}
+
+	$failures = [];
+	foreach ( $stored as $url => $failure ) {
+		if ( ! is_string( $url ) || ! is_array( $failure ) ) {
+			continue;
+		}
+
+		$time    = $failure['time'] ?? 0;
+		$message = $failure['message'] ?? '';
+
+		$failures[ $url ] = [
+			'time'    => is_numeric( $time ) ? (int) $time : 0,
+			'message' => is_string( $message ) ? $message : '',
+		];
+	}
+
+	return $failures;
 }
 
 /**
@@ -1414,7 +1853,15 @@ add_action( 'admin_init', __NAMESPACE__ . '\register_settings' );
  * Register the RSS feed setting.
  */
 function register_settings(): void {
-	register_setting( 'reading', 'revisions_digest_rss_enabled' );
+	register_setting(
+		'reading',
+		'revisions_digest_rss_enabled',
+		[
+			'type'              => 'boolean',
+			'sanitize_callback' => 'rest_sanitize_boolean',
+			'default'           => false,
+		]
+	);
 	register_setting(
 		'reading',
 		'revisions_digest_post_types',
@@ -1501,6 +1948,9 @@ function register_settings(): void {
 /**
  * Sanitize the post types setting.
  *
+ * Keeps only registered public post types that support revisions, which is
+ * the set offered on the settings screen.
+ *
  * @param mixed $value The submitted value.
  * @return string[] Sanitized array of post type slugs.
  */
@@ -1508,7 +1958,22 @@ function sanitize_post_types_setting( $value ): array {
 	if ( ! is_array( $value ) ) {
 		return [ 'page' ];
 	}
-	return array_map( 'sanitize_key', $value );
+
+	$public     = get_post_types( [ 'public' => true ] );
+	$post_types = [];
+	foreach ( $value as $post_type ) {
+		if (
+			is_string( $post_type )
+			&& isset( $public[ $post_type ] )
+			&& post_type_supports( $post_type, 'revisions' )
+			&& ! in_array( $post_type, $post_types, true )
+		) {
+			$post_types[] = $post_type;
+		}
+	}
+
+	// WP_Query falls back to "post" for an empty list, so use the default instead.
+	return $post_types ? $post_types : [ 'page' ];
 }
 
 /**
@@ -1569,7 +2034,7 @@ function sanitize_watch_setting( $value ): array {
  * Render the webhook URLs setting field.
  */
 function render_webhook_urls_setting(): void {
-	$urls = sanitize_webhook_urls_setting( get_option( 'revisions_digest_webhook_urls', [] ) );
+	$urls = parse_webhook_urls( get_option( 'revisions_digest_webhook_urls', [] ) );
 	?>
 	<label style="display:block; margin-bottom:6px;">
 		<?php esc_html_e( 'Webhook URLs', 'revisions-digest' ); ?><br />
@@ -1577,6 +2042,40 @@ function render_webhook_urls_setting(): void {
 	</label>
 	<p class="description"><?php esc_html_e( 'One http(s) URL per line. Each digest period a JSON summary (Slack-compatible) is POSTed to these URLs. Leave empty to disable.', 'revisions-digest' ); ?></p>
 	<?php
+	$failures    = get_webhook_failures();
+	$failed_runs = get_webhook_retry()['failed_runs'];
+
+	// No retry record means another URL got through, so this one waits.
+	if ( 0 === $failed_runs ) {
+		$next = __( 'It will be tried again with the next digest.', 'revisions-digest' );
+	} elseif ( $failed_runs < WEBHOOK_HOURLY_RETRIES ) {
+		$next = __( 'It will be tried again within the hour.', 'revisions-digest' );
+	} else {
+		$next = __( 'It will be tried again within a day.', 'revisions-digest' );
+	}
+
+	$date_format = get_option( 'date_format' );
+	$time_format = get_option( 'time_format' );
+	$format      = ( is_string( $date_format ) ? $date_format : 'Y-m-d' ) . ' ' . ( is_string( $time_format ) ? $time_format : 'H:i' );
+	foreach ( $urls as $url ) {
+		if ( ! isset( $failures[ $url ] ) ) {
+			continue;
+		}
+
+		printf(
+			'<div class="notice notice-error inline"><p>%1$s %2$s</p></div>',
+			esc_html(
+				sprintf(
+					/* translators: 1: Webhook URL, 2: Date and time, 3: Error message. */
+					__( 'The last delivery to %1$s failed on %2$s: %3$s', 'revisions-digest' ),
+					$url,
+					wp_date( $format, $failures[ $url ]['time'] ),
+					$failures[ $url ]['message']
+				)
+			),
+			esc_html( $next )
+		);
+	}
 }
 
 /**
@@ -1637,7 +2136,7 @@ function render_post_types_setting(): void {
 	$post_types = get_post_types( [ 'public' => true ], 'objects' );
 
 	foreach ( $post_types as $post_type ) {
-		if ( 'attachment' === $post_type->name ) {
+		if ( ! post_type_supports( $post_type->name, 'revisions' ) ) {
 			continue;
 		}
 		$checked = in_array( $post_type->name, $selected, true );

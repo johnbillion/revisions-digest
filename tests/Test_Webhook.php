@@ -14,9 +14,13 @@ class Test_Webhook extends TestCase {
 		delete_option( 'revisions_digest_webhook_urls' );
 		delete_option( 'revisions_digest_webhook_last_sent' );
 		Digest::flush_cache();
+
+		// Fail every host lookup so no test here depends on live DNS.
+		add_filter( 'revisions_digest_pre_resolve_webhook_host', '__return_false' );
 	}
 
 	public function tear_down(): void {
+		remove_filter( 'revisions_digest_pre_resolve_webhook_host', '__return_false' );
 		remove_all_filters( 'pre_http_request' );
 		remove_all_filters( 'revisions_digest_webhook_payload' );
 		parent::tear_down();

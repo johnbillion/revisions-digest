@@ -64,7 +64,7 @@ GET /wp-json/revisions-digest/v1/digest?period=week&group_by=post&page=1&per_pag
 | `page` | 1 or higher | `1` |
 | `per_page` | 1 to 100 | `10` |
 
-The response holds `period`, `group_by`, `count` and a `changes` array. Each change has `post_id`, `post_title`, `post_url`, `edit_url`, `authors` and the rendered diffs (`rendered`, `title_rendered`, `excerpt_rendered`). Totals are in the `X-WP-Total` and `X-WP-TotalPages` headers. Requests must be authenticated as a user who can edit posts.
+The response holds `period`, `group_by`, `count` and a `changes` array. Each change has `post_id`, `post_title`, `post_url`, `edit_url`, `authors` and the rendered diffs (`rendered`, `title_rendered`, `excerpt_rendered`). `post_title` is the rendered title, like `title.rendered` in the core REST API: it may contain HTML entities and markup, so escape it before inserting it as HTML. Totals are in the `X-WP-Total` and `X-WP-TotalPages` headers. Requests must be authenticated as a user who can edit posts.
 
 ### WP-CLI
 
@@ -93,6 +93,31 @@ Add one or more http(s) URLs under **Settings → Reading → Revisions Digest W
 ```
 
 The top-level `text` field works directly with Slack incoming webhooks. Change the body with the `revisions_digest_webhook_payload` filter.
+
+A delivery counts as sent only when the endpoint answers with a 2xx status. Redirects are not followed: a redirect is reported as a failure that names the new address, so you can update the URL. If every URL fails, the digest stays due: it is tried again on the next hourly runs, and once a day after three failed runs, until one delivery succeeds. The last failure for each URL is shown under the setting.
+
+Webhook requests go through WordPress's safe HTTP API, so URLs that point to loopback, private or link-local addresses are refused, as are ports other than 80, 443 and 8080. Older WordPress versions do not refuse link-local addresses (169.254.0.0/16, used by cloud metadata services), so the plugin checks for those itself. That check is best effort: it resolves the host just before the request, and cannot catch a host whose DNS answer changes in between. To reach a service on your own network, allow it with the core filters:
+
+```php
+// Allow an internal host.
+add_filter(
+	'http_request_host_is_external',
+	function ( $external, $host ) {
+		return 'mattermost.internal' === $host ? true : $external;
+	},
+	10,
+	2
+);
+
+// Allow an extra port.
+add_filter(
+	'http_allowed_safe_ports',
+	function ( $ports ) {
+		$ports[] = 8065;
+		return $ports;
+	}
+);
+```
 
 ## Settings
 
@@ -173,6 +198,7 @@ $changes = \RevisionsDigest\get_digest_with_descriptions( Digest::PERIOD_WEEK, D
 | `revisions_digest_watch` | Change the watch list (`post_ids` and `term_ids`). |
 | `revisions_digest_cache_ttl` | Change how long a digest is cached, in seconds. Return `0` to turn caching off. |
 | `revisions_digest_webhook_payload` | Change the JSON body sent to webhooks. |
+| `revisions_digest_pre_resolve_webhook_host` | Short-circuit the plugin's own DNS lookup when checking a webhook host. Core's URL validation still does its own lookup; if that fails for a host this filter resolved to a public address, the URL is kept as unresolved. Mostly useful in tests. |
 
 ## Requirements
 

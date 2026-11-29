@@ -9,6 +9,8 @@ declare( strict_types=1 );
 
 namespace RevisionsDigest;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Generate and manage revisions digests from the command line.
  */

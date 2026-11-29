@@ -9,6 +9,8 @@ declare( strict_types=1 );
 
 namespace RevisionsDigest;
 
+defined( 'ABSPATH' ) || exit;
+
 use WP_Query;
 use WP_Post;
 use Text_Diff;
@@ -36,6 +38,20 @@ class Digest {
 	const GROUP_BY_USER     = 'user';
 	const GROUP_BY_POST     = 'post';
 	const GROUP_BY_TAXONOMY = 'taxonomy';
+
+	/**
+	 * Every supported period.
+	 *
+	 * @since 1.0.0
+	 */
+	const PERIODS = [ self::PERIOD_DAY, self::PERIOD_WEEK, self::PERIOD_MONTH ];
+
+	/**
+	 * Every supported grouping.
+	 *
+	 * @since 1.0.0
+	 */
+	const GROUPINGS = [ self::GROUP_BY_POST, self::GROUP_BY_DATE, self::GROUP_BY_USER, self::GROUP_BY_TAXONOMY ];
 
 	/**
 	 * Option name holding the cache version. Bumping it invalidates every
@@ -68,13 +84,15 @@ class Digest {
 	/**
 	 * Constructor
 	 *
-	 * @param string   $period    Time period (day, week, month).
-	 * @param string   $group_by  How to group results.
+	 * @param string   $period    Time period (day, week, month). Unknown values fall back to week.
+	 * @param string   $group_by  How to group results. Unknown values fall back to post.
 	 * @param int|null $timeframe Custom timeframe timestamp.
 	 */
 	public function __construct( string $period = self::PERIOD_WEEK, string $group_by = self::GROUP_BY_POST, ?int $timeframe = null ) {
-		$this->period           = $period;
-		$this->group_by         = $group_by;
+		// Both values feed the cache key, so unknown ones fall back to the
+		// defaults rather than creating a cached digest per arbitrary string.
+		$this->period           = in_array( $period, self::PERIODS, true ) ? $period : self::PERIOD_WEEK;
+		$this->group_by         = in_array( $group_by, self::GROUPINGS, true ) ? $group_by : self::GROUP_BY_POST;
 		$this->custom_timeframe = $timeframe;
 	}
 
@@ -387,10 +405,16 @@ class Digest {
 		 *
 		 * @param string[] $post_types Array of post type slugs. Default: array( 'page' ).
 		 */
-		return apply_filters(
+		$post_types = apply_filters(
 			'revisions_digest_post_types',
 			get_option( 'revisions_digest_post_types', [ 'page' ] )
 		);
+
+		// A filter may return a single slug. WP_Query treats an empty list as
+		// "post", so fall back to the default when nothing usable is left.
+		$post_types = array_values( array_filter( (array) $post_types ) );
+
+		return $post_types ? $post_types : [ 'page' ];
 	}
 
 	/**

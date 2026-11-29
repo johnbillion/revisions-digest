@@ -160,7 +160,7 @@
 				'<a href="' +
 				escapeHtml(change.post_url) +
 				'">' +
-				escapeHtml(change.post_title) +
+				escapeHtml(decodeEntities(change.post_title)) +
 				'</a>';
 			if (change.edit_url) {
 				html +=
@@ -228,7 +228,26 @@
 	}
 
 	/**
-	 * Escape HTML special characters.
+	 * Decode the HTML entities in a string.
+	 *
+	 * The REST API returns the rendered title, entities included. A textarea
+	 * holds text only, so entities are decoded and any tags stay as text.
+	 *
+	 * @param {string} html Text that may contain HTML entities.
+	 * @return {string} The text with entities decoded.
+	 */
+	function decodeEntities(html) {
+		if (!html) {
+			return '';
+		}
+		const textarea = document.createElement('textarea');
+		textarea.innerHTML = html;
+		return textarea.value;
+	}
+
+	/**
+	 * Escape HTML special characters, including quotes so the result is
+	 * safe inside a quoted attribute value.
 	 *
 	 * @param {string} text Text to escape.
 	 * @return {string} Escaped text.
@@ -239,7 +258,7 @@
 		}
 		const div = document.createElement('div');
 		div.textContent = text;
-		return div.innerHTML;
+		return div.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#039;');
 	}
 
 	// Initialize when DOM is ready.

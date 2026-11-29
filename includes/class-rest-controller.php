@@ -9,6 +9,8 @@ declare( strict_types=1 );
 
 namespace RevisionsDigest;
 
+defined( 'ABSPATH' ) || exit;
+
 use WP_REST_Controller;
 use WP_REST_Server;
 use WP_REST_Request;
@@ -173,6 +175,9 @@ class REST_Controller extends WP_REST_Controller {
 	/**
 	 * Get the query params for collections.
 	 *
+	 * Every arg is validated against its schema, so the declared `enum`,
+	 * `minimum` and `maximum` are enforced before the callback runs.
+	 *
 	 * @return array Collection parameters.
 	 */
 	public function get_collection_params(): array {
@@ -186,8 +191,8 @@ class REST_Controller extends WP_REST_Controller {
 					Digest::PERIOD_WEEK,
 					Digest::PERIOD_MONTH,
 				],
-				'sanitize_callback' => 'sanitize_text_field',
-				'validate_callback' => [ $this, 'validate_period' ],
+				'sanitize_callback' => 'rest_sanitize_request_arg',
+				'validate_callback' => 'rest_validate_request_arg',
 			],
 			'group_by' => [
 				'description'       => __( 'How to group the results.', 'revisions-digest' ),
@@ -199,14 +204,16 @@ class REST_Controller extends WP_REST_Controller {
 					Digest::GROUP_BY_USER,
 					Digest::GROUP_BY_TAXONOMY,
 				],
-				'sanitize_callback' => 'sanitize_text_field',
+				'sanitize_callback' => 'rest_sanitize_request_arg',
+				'validate_callback' => 'rest_validate_request_arg',
 			],
 			'page'     => [
 				'description'       => __( 'Current page of the collection.', 'revisions-digest' ),
 				'type'              => 'integer',
 				'default'           => 1,
 				'minimum'           => 1,
-				'sanitize_callback' => 'absint',
+				'sanitize_callback' => 'rest_sanitize_request_arg',
+				'validate_callback' => 'rest_validate_request_arg',
 			],
 			'per_page' => [
 				'description'       => __( 'Maximum number of items to return per page.', 'revisions-digest' ),
@@ -214,39 +221,9 @@ class REST_Controller extends WP_REST_Controller {
 				'default'           => 10,
 				'minimum'           => 1,
 				'maximum'           => 100,
-				'sanitize_callback' => 'absint',
+				'sanitize_callback' => 'rest_sanitize_request_arg',
+				'validate_callback' => 'rest_validate_request_arg',
 			],
 		];
-	}
-
-	/**
-	 * Validate the period parameter.
-	 *
-	 * @param string          $value   The parameter value.
-	 * @param WP_REST_Request $request The request object.
-	 * @param string          $param   The parameter name.
-	 * @return bool|WP_Error True if valid, WP_Error otherwise.
-	 */
-	public function validate_period( $value, $request, $param ) {
-		$valid_periods = [
-			Digest::PERIOD_DAY,
-			Digest::PERIOD_WEEK,
-			Digest::PERIOD_MONTH,
-		];
-
-		if ( ! in_array( $value, $valid_periods, true ) ) {
-			return new WP_Error(
-				'rest_invalid_param',
-				sprintf(
-					/* translators: 1: Parameter name, 2: List of valid values */
-					__( '%1$s must be one of: %2$s', 'revisions-digest' ),
-					$param,
-					implode( ', ', $valid_periods )
-				),
-				[ 'status' => 400 ]
-			);
-		}
-
-		return true;
 	}
 }
