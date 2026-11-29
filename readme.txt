@@ -18,14 +18,14 @@ For the chosen period (day, week or month) a digest lists:
 
 * **Edited content** - a diff of the title, excerpt and content between the oldest and newest revision in the period, and who made the changes.
 * **New content** - posts first published in the period.
-* **Removed content** - posts moved to the trash in the period.
+* **Removed content** - published posts moved to the trash in the period.
 
 = Ways to read a digest =
 
-* **Dashboard widget** - a Recent Changes widget with expandable diffs and Today, This Week and This Month views.
+* **Dashboard widget** - a Recent Changes widget with expandable diffs and Today, This Week and This Month views, for users who can edit the content in the digest.
 * **Email** - subscribe to a daily, weekly or monthly email from the widget. Every email has a one-click unsubscribe link.
-* **RSS feed** - an optional feed for logged in users.
-* **REST API** - `GET /wp-json/revisions-digest/v1/digest` for users who can edit posts.
+* **RSS feed** - an optional feed for logged in users who can edit the content in the digest.
+* **REST API** - `GET /wp-json/revisions-digest/v1/digest` for users who can edit the content in the digest.
 * **WP-CLI** - `wp revisions-digest list` with table, JSON, CSV and YAML output.
 * **Webhooks** - a JSON summary POSTed to the URLs you choose once per period. It works with Slack incoming webhooks as is.
 
@@ -62,7 +62,9 @@ Digests are cached for up to an hour and refreshed when content is saved, so che
 
 = Who can see the digest? =
 
-The dashboard widget is shown to every user who can open the dashboard. Email subscriptions and the REST API need a user who can edit posts. The RSS feed needs a logged in user.
+The dashboard widget, RSS feed and REST API need a user who can edit one of the post types in the digest, eg. pages when the digest covers pages. Each user then only sees changes to posts they are allowed to edit. Developers can change the required capabilities with the `revisions_digest_view_capability` filter. Email subscriptions need a user who can edit posts.
+
+Password protected posts, autosaves, changes made before a post became public and trashed posts that were never published are left out of every digest, including emails and webhooks.
 
 = Emails are not arriving. What should I check? =
 

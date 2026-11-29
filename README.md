@@ -7,6 +7,7 @@ A WordPress plugin that builds digests of content changes from post revisions. I
 ## Contents
 
 - [What a digest contains](#what-a-digest-contains)
+- [Who can see what](#who-can-see-what)
 - [Ways to read a digest](#ways-to-read-a-digest)
 - [Settings](#settings)
 - [How a digest is built](#how-a-digest-is-built)
@@ -20,20 +21,39 @@ A WordPress plugin that builds digests of content changes from post revisions. I
 
 For the chosen period (day, week or month) a digest lists:
 
-- **Edited content** - published posts with revisions in the period, with a diff of the title, excerpt and content between the oldest and newest revision, and the authors of those revisions.
+- **Edited content** - published posts with revisions in the period, with a diff of the title, excerpt and content between the oldest and newest revision, and the authors of the revisions made in the period. The oldest revision is the "before" side of the diff, so its author is not credited, and an entry can have no named author.
 - **New content** - posts first published in the period.
-- **Removed content** - posts moved to the trash in the period.
+- **Removed content** - published posts moved to the trash in the period.
 
 Only pages are included by default. Other post types can be added in the settings.
+
+## Who can see what
+
+The dashboard widget, RSS feed and REST endpoint are limited to users who can edit one of the post types in the digest: `edit_pages` for pages, `edit_posts` for posts, and the matching capability for a custom post type. Each user then only sees changes to posts they are allowed to edit. The capabilities can be changed with the `revisions_digest_view_capability` filter, which receives the list and can return a single capability to require instead:
+
+```php
+add_filter( 'revisions_digest_view_capability', function () {
+	return 'edit_others_posts';
+} );
+```
+
+Whatever the channel, a digest never includes:
+
+- Password protected posts.
+- Autosaves, which hold edits that have not been saved to the post.
+- Changes made before a post became public: before it was published, while it was private or while it had a password.
+- Trashed posts that were not published when they were trashed.
+
+Custom code that shows a digest to a user should pass it through `Digest::filter_for_user()` first, see the [PHP API](#php-api).
 
 ## Ways to read a digest
 
 | Channel | Where | Who can use it |
 | --- | --- | --- |
-| Dashboard widget | **Dashboard → Recent Changes** | Anyone who can see the dashboard |
+| Dashboard widget | **Dashboard → Recent Changes** | Users who can edit the digest's post types, for the posts they can edit |
 | Email | Subscribe from the dashboard widget | Users who can edit posts |
-| RSS feed | `/feed/revisions-digest/` once enabled | Logged in users |
-| REST API | `GET /wp-json/revisions-digest/v1/digest` | Logged in users who can edit posts |
+| RSS feed | `/feed/revisions-digest/` once enabled | Logged in users who can edit the digest's post types, for the posts they can edit |
+| REST API | `GET /wp-json/revisions-digest/v1/digest` | Logged in users who can edit the digest's post types, for the posts they can edit |
 | WP-CLI | `wp revisions-digest list` | Anyone with shell access |
 | Webhooks | JSON `POST` to the URLs you configure | Slack or any service that accepts a webhook |
 
@@ -49,7 +69,7 @@ Emails are sent by an hourly WP-Cron event, so delivery depends on WP-Cron runni
 
 ### RSS feed
 
-Enable the feed under **Settings → Reading → Revisions Digest RSS Feed**. The feed URL is shown next to the setting once it is on. The feed covers the configured digest period, one item per changed post, and is only served to logged in users.
+Enable the feed under **Settings → Reading → Revisions Digest RSS Feed**. The feed URL is shown next to the setting once it is on. The feed covers the configured digest period, one item per changed post the reader can edit, and is only served to logged in users who can edit the digest's post types.
 
 ### REST API
 
@@ -64,7 +84,7 @@ GET /wp-json/revisions-digest/v1/digest?period=week&group_by=post&page=1&per_pag
 | `page` | 1 or higher | `1` |
 | `per_page` | 1 to 100 | `10` |
 
-The response holds `period`, `group_by`, `count` and a `changes` array. Each change has `post_id`, `post_title`, `post_url`, `edit_url`, `authors` and the rendered diffs (`rendered`, `title_rendered`, `excerpt_rendered`). `post_title` is the rendered title, like `title.rendered` in the core REST API: it may contain HTML entities and markup, so escape it before inserting it as HTML. Totals are in the `X-WP-Total` and `X-WP-TotalPages` headers. Requests must be authenticated as a user who can edit posts.
+The response holds `period`, `group_by`, `count` and a `changes` array. Each change has `post_id`, `post_title`, `post_url`, `edit_url`, `authors` and the rendered diffs (`rendered`, `title_rendered`, `excerpt_rendered`). `post_title` is the rendered title, like `title.rendered` in the core REST API: it may contain HTML entities and markup, so escape it before inserting it as HTML. Totals are in the `X-WP-Total` and `X-WP-TotalPages` headers. Requests must be authenticated as a user who can edit the digest's post types.
 
 ### WP-CLI
 
@@ -152,7 +172,7 @@ flowchart TD
     store --> done
 ```
 
-The revision from just before the period is the baseline, so the diff shows everything that changed during the period and nothing older. A post needs at least two revisions in that window to appear as an edit.
+The revision from just before the period is the baseline, so the diff shows everything that changed during the period and nothing older. The baseline never reaches back past the revision that was current when the post became public, and autosaves are ignored. The plugin records that moment when a post is published or has its password removed. For a post with nothing recorded, such as one published before the plugin was activated, the publish date is used instead. A post needs at least two revisions in that window to appear as an edit.
 
 Digests are cached in a transient for an hour. The cache is cleared whenever a post is saved or deleted, and `wp revisions-digest flush-cache` clears it by hand.
 
@@ -182,6 +202,8 @@ Grouping: `Digest::GROUP_BY_POST`, `Digest::GROUP_BY_DATE`, `Digest::GROUP_BY_US
 
 `get_grouped_changes()` returns the same changes with a plain language `description` added, eg. "Sarah made major changes 3 days ago" or "3 authors made 12 changes in the last month".
 
+`get_changes()` returns the digest for the whole site. `Digest::filter_for_user( $changes, $user_id )` narrows it to the posts a user can edit; the user defaults to the current one.
+
 Function wrappers are available too:
 
 ```php
@@ -199,6 +221,7 @@ $changes = \RevisionsDigest\get_digest_with_descriptions( Digest::PERIOD_WEEK, D
 | `revisions_digest_cache_ttl` | Change how long a digest is cached, in seconds. Return `0` to turn caching off. |
 | `revisions_digest_webhook_payload` | Change the JSON body sent to webhooks. |
 | `revisions_digest_pre_resolve_webhook_host` | Short-circuit the plugin's own DNS lookup when checking a webhook host. Core's URL validation still does its own lookup; if that fails for a host this filter resolved to a public address, the URL is kept as unresolved. Mostly useful in tests. |
+| `revisions_digest_view_capability` | Change the capabilities that allow seeing the widget, RSS feed and REST endpoint. Default: the `edit_posts` capability of each post type in the digest. |
 
 ## Requirements
 

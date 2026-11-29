@@ -24,6 +24,15 @@ parameters:
 			identifier: deadCode.unreachable
 			path: revisions-digest.php
 
+		# Digest::get_newest_revision_id() interpolates $wpdb->posts into a prepared query, so the
+		# query is not a literal string. The %i placeholder needs WordPress 6.2 and the plugin
+		# supports 6.0. Only reported at stricter levels than the configured one.
+		-
+			identifier: argument.type
+			message: '#Parameter \#1 \$query of method wpdb::prepare\(\) expects literal-string#'
+			path: includes/class-digest.php
+			reportUnmatched: false
+
 		# The verify_subscription_ownership function uses wp_send_json_error() which never returns,
 		# so the nullable return type (?array) technically never returns null, but we keep it for documentation.
 		-

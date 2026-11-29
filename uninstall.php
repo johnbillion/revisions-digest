@@ -13,7 +13,7 @@ namespace RevisionsDigest;
 defined( 'WP_UNINSTALL_PLUGIN' ) || exit;
 
 /**
- * Removes the plugin's options, cached digests and cron events from the current site.
+ * Removes the plugin's options, post meta, cached digests and cron events from the current site.
  *
  * @since 1.0.0
  */
@@ -41,6 +41,10 @@ function uninstall_site(): void {
 	foreach ( $options as $option ) {
 		delete_option( $option );
 	}
+
+	// The revision each post's digest diffs start from. The key is spelled out
+	// because the plugin's classes are not loaded during uninstall.
+	delete_post_meta_by_key( '_revisions_digest_public_revision' );
 
 	wp_clear_scheduled_hook( 'revisions_digest_send_emails' );
 

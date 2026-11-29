@@ -62,19 +62,93 @@ if ( defined( 'WP_CLI' ) && WP_CLI ) {
 	\WP_CLI::add_command( 'revisions-digest', __NAMESPACE__ . '\CLI_Command' );
 }
 
-add_action(
-	'wp_dashboard_setup',
-	function () {
-		add_meta_box(
-			'revisions_digest_dashboard',
-			__( 'Recent Changes', 'revisions-digest' ),
-			__NAMESPACE__ . '\widget',
-			'index.php',
-			'column3',
-			'high'
-		);
+add_action( 'wp_dashboard_setup', __NAMESPACE__ . '\register_dashboard_widget' );
+
+/**
+ * Register the dashboard widget for users who can view the digest.
+ *
+ * @since 1.0.0
+ *
+ * @return void
+ */
+function register_dashboard_widget(): void {
+	if ( ! current_user_can_view_digest() ) {
+		return;
 	}
-);
+
+	add_meta_box(
+		'revisions_digest_dashboard',
+		__( 'Recent Changes', 'revisions-digest' ),
+		__NAMESPACE__ . '\widget',
+		'index.php',
+		'column3',
+		'high'
+	);
+}
+
+/**
+ * Get the capabilities that allow viewing the digest.
+ *
+ * Having any one of them is enough. By default these are the `edit_posts`
+ * capability of each post type in the digest, so a role that can edit the
+ * digest's content can see it. Each entry is additionally limited to users
+ * who can edit that post.
+ *
+ * Gates the dashboard widget, the RSS feed and the REST endpoint.
+ *
+ * @since 1.0.0
+ *
+ * @return string[] Capability names.
+ */
+function get_view_capabilities(): array {
+	$capabilities = [];
+
+	foreach ( Digest::get_post_types() as $post_type ) {
+		$post_type_object = get_post_type_object( $post_type );
+		$capability       = $post_type_object->cap->edit_posts ?? null;
+		if ( is_string( $capability ) && '' !== $capability ) {
+			$capabilities[] = $capability;
+		}
+	}
+
+	$capabilities = empty( $capabilities ) ? [ 'edit_posts' ] : array_values( array_unique( $capabilities ) );
+
+	/**
+	 * Filters the capabilities that allow viewing the revisions digest.
+	 *
+	 * @since 1.0.0
+	 *
+	 * @param string[]|string $capabilities Capability names, any one of which grants
+	 *                                      access. Return a single name to require it.
+	 */
+	$filtered = apply_filters( 'revisions_digest_view_capability', $capabilities );
+
+	$allowed = [];
+	foreach ( (array) $filtered as $capability ) {
+		if ( is_string( $capability ) && '' !== $capability ) {
+			$allowed[] = $capability;
+		}
+	}
+
+	return empty( $allowed ) ? $capabilities : $allowed;
+}
+
+/**
+ * Determine whether the current user can view the digest.
+ *
+ * @since 1.0.0
+ *
+ * @return bool Whether the current user has one of the view capabilities.
+ */
+function current_user_can_view_digest(): bool {
+	foreach ( get_view_capabilities() as $capability ) {
+		if ( current_user_can( $capability ) ) {
+			return true;
+		}
+	}
+
+	return false;
+}
 
 // Register REST API routes.
 add_action(
@@ -89,6 +163,10 @@ add_action(
 add_action( 'save_post', [ Digest::class, 'flush_cache' ] );
 add_action( 'deleted_post', [ Digest::class, 'flush_cache' ] );
 
+// Record when posts become public, so digests never diff what came before.
+add_action( 'transition_post_status', [ Digest::class, 'track_status_change' ], 10, 3 );
+add_action( 'wp_after_insert_post', [ Digest::class, 'track_public_state' ], 10, 4 );
+
 // Enqueue dashboard assets.
 add_action( 'admin_enqueue_scripts', __NAMESPACE__ . '\enqueue_dashboard_assets' );
 
@@ -99,7 +177,7 @@ add_action( 'admin_enqueue_scripts', __NAMESPACE__ . '\enqueue_dashboard_assets'
  * @return void
  */
 function enqueue_dashboard_assets( string $hook_suffix ): void {
-	if ( 'index.php' !== $hook_suffix ) {
+	if ( 'index.php' !== $hook_suffix || ! current_user_can_view_digest() ) {
 		return;
 	}
 
@@ -206,7 +284,7 @@ function widget( $no_idea, array $meta_box ): void {
 		<div class="revisions-digest-error" style="display: none;"></div>
 
 		<div class="revisions-digest-results">
-			<?php render_widget_content( get_digest_changes() ); ?>
+			<?php render_widget_content( Digest::filter_for_user( get_digest_changes() ) ); ?>
 		</div>
 	</div>
 	<?php
@@ -505,12 +583,13 @@ function get_updated_posts( int $timeframe ): array {
 	// Fetch IDs of all posts that have been modified within the time period.
 	$modified = new WP_Query(
 		[
-			'fields'      => 'ids',
-			'post_type'   => $post_types,
-			'post_status' => 'publish',
-			'date_query'  => [
+			'fields'       => 'ids',
+			'post_type'    => $post_types,
+			'post_status'  => 'publish',
+			'has_password' => false,
+			'date_query'   => [
 				'after'  => $earliest,
-				'column' => 'post_modified',
+				'column' => 'post_modified_gmt',
 			],
 		]
 	);
@@ -2208,9 +2287,22 @@ function render_feed(): void {
 		);
 	}
 
-	header( 'Content-Type: application/rss+xml; charset=' . get_option( 'blog_charset' ) );
+	if ( ! current_user_can_view_digest() ) {
+		status_header( 403 );
+		wp_die(
+			esc_html__( 'You do not have permission to view the Revisions Digest feed.', 'revisions-digest' ),
+			esc_html__( 'Access Denied', 'revisions-digest' ),
+			array( 'response' => 403 )
+		);
+	}
 
-	$changes = get_digest_changes();
+	if ( ! headers_sent() ) {
+		// The feed differs per user, so it must not be stored by a page cache.
+		nocache_headers();
+		header( 'Content-Type: application/rss+xml; charset=' . get_bloginfo( 'charset' ) );
+	}
+
+	$changes = Digest::filter_for_user( get_digest_changes() );
 
 	echo '<?xml version="1.0" encoding="' . esc_attr( get_option( 'blog_charset' ) ) . '"?>' . "\n";
 	?>

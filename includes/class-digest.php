@@ -61,6 +61,42 @@ class Digest {
 	const CACHE_VERSION_OPTION = 'revisions_digest_cache_version';
 
 	/**
+	 * Version of the cached payload's contents. Part of every cache key, so
+	 * raising it retires digests computed under older inclusion rules.
+	 *
+	 * @since 1.0.0
+	 */
+	const CACHE_SCHEMA = 3;
+
+	/**
+	 * Post meta key holding the lowest revision ID that is safe to diff for a
+	 * post: revisions below it were saved before the post last became public
+	 * (published without a password, or had its password removed).
+	 *
+	 * @since 1.0.0
+	 */
+	const PUBLIC_REVISION_META = '_revisions_digest_public_revision';
+
+	/**
+	 * Value stored under {@see Digest::PUBLIC_REVISION_META} for a post that was
+	 * seen leaving public view: unpublished or given a password. None of its
+	 * revisions are diffed until it is seen becoming public again. This is
+	 * different from a post with nothing stored, which was never tracked.
+	 *
+	 * @since 1.0.0
+	 */
+	const NOT_PUBLIC = -1;
+
+	/**
+	 * IDs of posts that entered the published state during this request.
+	 *
+	 * @since 1.0.0
+	 *
+	 * @var array<int, true>
+	 */
+	private static array $just_published = [];
+
+	/**
 	 * Default time period
 	 *
 	 * @var string
@@ -98,6 +134,9 @@ class Digest {
 
 	/**
 	 * Get digest changes
+	 *
+	 * The result is shared by every viewer. Pass it through
+	 * {@see Digest::filter_for_user()} before showing it to a user.
 	 *
 	 * @return array[] {
 	 *     Array of data about the changes.
@@ -163,6 +202,7 @@ class Digest {
 	public function get_cache_key(): string {
 		$parts = [
 			'v'  => self::get_cache_version(),
+			's'  => self::CACHE_SCHEMA,
 			'p'  => $this->period,
 			'g'  => $this->group_by,
 			't'  => $this->custom_timeframe,
@@ -191,6 +231,53 @@ class Digest {
 	 */
 	public static function flush_cache(): void {
 		update_option( self::CACHE_VERSION_OPTION, self::get_cache_version() + 1 );
+	}
+
+	/**
+	 * Limit digest changes to the posts a user is allowed to edit.
+	 *
+	 * Revisions are only readable by users who can edit the parent post, so a
+	 * digest entry is held to the same `edit_post` check. Works on the flat
+	 * list returned for post grouping and on the keyed groups returned for the
+	 * other groupings; groups left empty are dropped.
+	 *
+	 * Only entries and the groups holding them are kept. The descriptions added
+	 * by {@see Digest::get_grouped_changes()} are dropped, because they are
+	 * written for a whole group and can name posts the user may not see.
+	 *
+	 * @since 1.0.0
+	 *
+	 * @param array<int|string, mixed> $changes Output of {@see Digest::get_changes()}.
+	 * @param int|null                 $user_id User to check. Defaults to the current user.
+	 * @return array<int|string, mixed> The changes the user may see, in the same shape.
+	 */
+	public static function filter_for_user( array $changes, ?int $user_id = null ): array {
+		$user_id  = $user_id ?? get_current_user_id();
+		$filtered = [];
+		$is_list  = false;
+
+		foreach ( $changes as $key => $change ) {
+			if ( ! is_array( $change ) ) {
+				continue;
+			}
+
+			if ( isset( $change['post_id'] ) ) {
+				$is_list = true;
+				$post_id = $change['post_id'];
+				if ( is_numeric( $post_id ) && user_can( $user_id, 'edit_post', (int) $post_id ) ) {
+					$filtered[ $key ] = $change;
+				}
+				continue;
+			}
+
+			$group = self::filter_for_user( $change, $user_id );
+			if ( ! empty( $group ) ) {
+				$filtered[ $key ] = $group;
+			}
+		}
+
+		// Keep a flat list a list; grouped results stay keyed by group.
+		return $is_list ? array_values( $filtered ) : $filtered;
 	}
 
 	/**
@@ -337,12 +424,13 @@ class Digest {
 		// Fetch IDs of all posts that have been modified within the time period.
 		$modified = new WP_Query(
 			[
-				'fields'      => 'ids',
-				'post_type'   => $this->get_post_types(),
-				'post_status' => 'publish',
-				'date_query'  => [
+				'fields'       => 'ids',
+				'post_type'    => self::get_post_types(),
+				'post_status'  => 'publish',
+				'has_password' => false,
+				'date_query'   => [
 					'after'  => gmdate( 'Y-m-d H:i:s', $timeframe ),
-					'column' => 'post_modified',
+					'column' => 'post_modified_gmt',
 				],
 			]
 		);
@@ -359,12 +447,13 @@ class Digest {
 	private function get_added_posts( int $timeframe ): array {
 		$added = new WP_Query(
 			[
-				'fields'      => 'ids',
-				'post_type'   => $this->get_post_types(),
-				'post_status' => 'publish',
-				'date_query'  => [
+				'fields'       => 'ids',
+				'post_type'    => self::get_post_types(),
+				'post_status'  => 'publish',
+				'has_password' => false,
+				'date_query'   => [
 					'after'  => gmdate( 'Y-m-d H:i:s', $timeframe ),
-					'column' => 'post_date',
+					'column' => 'post_date_gmt',
 				],
 			]
 		);
@@ -375,18 +464,24 @@ class Digest {
 	/**
 	 * Get posts trashed within the timeframe.
 	 *
+	 * Only posts that were published when they were trashed count: a trashed
+	 * draft or private post was never public, so its title is not reported.
+	 *
 	 * @param int $timeframe Only posts trashed after this timestamp.
 	 * @return int[] Array of post IDs.
 	 */
 	private function get_removed_posts( int $timeframe ): array {
 		$removed = new WP_Query(
 			[
-				'fields'      => 'ids',
-				'post_type'   => $this->get_post_types(),
-				'post_status' => 'trash',
-				'date_query'  => [
+				'fields'       => 'ids',
+				'post_type'    => self::get_post_types(),
+				'post_status'  => 'trash',
+				'has_password' => false,
+				'meta_key'     => '_wp_trash_meta_status', // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key
+				'meta_value'   => 'publish', // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value
+				'date_query'   => [
 					'after'  => gmdate( 'Y-m-d H:i:s', $timeframe ),
-					'column' => 'post_modified',
+					'column' => 'post_modified_gmt',
 				],
 			]
 		);
@@ -399,7 +494,7 @@ class Digest {
 	 *
 	 * @return string[] Array of post type slugs.
 	 */
-	private function get_post_types(): array {
+	public static function get_post_types(): array {
 		/**
 		 * Filters the post types included in the revisions digest.
 		 *
@@ -490,21 +585,48 @@ class Digest {
 	/**
 	 * Get post revisions
 	 *
+	 * Returns the revisions saved within the timeframe plus the one before
+	 * them to diff against, newest first. Autosaves are skipped because they
+	 * hold edits that were never saved to the post, and revisions from before
+	 * the post became public are never used.
+	 *
 	 * @param int $post_id   A post ID.
 	 * @param int $timeframe Fetch revisions since this timestamp.
 	 * @return WP_Post[] Array of post revisions.
 	 */
 	private function get_post_revisions( int $post_id, int $timeframe ): array {
-		$earliest      = gmdate( 'Y-m-d H:i:s', $timeframe );
+		$earliest = gmdate( 'Y-m-d H:i:s', $timeframe );
+		$floor    = self::get_public_revision_floor( $post_id );
+
+		// Left public view and not seen coming back: nothing is known to be public.
+		if ( null !== $floor && $floor < 0 ) {
+			return [];
+		}
+
+		$published     = null === $floor ? self::get_publish_date( $post_id ) : null;
 		$revisions     = wp_get_post_revisions( $post_id );
 		$use_revisions = [];
 
 		foreach ( $revisions as $revision ) {
-			// @TODO this needs to exclude revisions that occured before the post published date
+			if ( ! $revision instanceof WP_Post || wp_is_post_autosave( $revision ) ) {
+				continue;
+			}
+
+			// Saved before the post became public.
+			if ( null !== $floor && $revision->ID < $floor ) {
+				continue;
+			}
+
 			$use_revisions[] = $revision;
 
 			// this allows the first revision before the date range to also be included.
-			if ( $revision->post_modified < $earliest ) {
+			if ( $revision->post_modified_gmt < $earliest ) {
+				break;
+			}
+
+			// Nothing was recorded for this post, so go by its publish date: the
+			// newest revision from then or before is what went public.
+			if ( null !== $published && $revision->post_modified_gmt <= $published ) {
 				break;
 			}
 		}
@@ -514,6 +636,251 @@ class Digest {
 		}
 
 		return $use_revisions;
+	}
+
+	/**
+	 * Get the lowest revision ID that may be diffed for a post.
+	 *
+	 * @since 1.0.0
+	 *
+	 * @param int $post_id A post ID.
+	 * @return int|null The revision ID floor, or null when nothing is recorded,
+	 *                  as for a post published before the plugin was active.
+	 */
+	private static function get_public_revision_floor( int $post_id ): ?int {
+		$floor = get_post_meta( $post_id, self::PUBLIC_REVISION_META, true );
+
+		return is_numeric( $floor ) ? (int) $floor : null;
+	}
+
+	/**
+	 * Get a post's publish date in GMT.
+	 *
+	 * @since 1.0.0
+	 *
+	 * @param int $post_id A post ID.
+	 * @return string|null MySQL datetime, or null when the post does not exist.
+	 */
+	private static function get_publish_date( int $post_id ): ?string {
+		$post = get_post( $post_id );
+
+		return $post instanceof WP_Post ? $post->post_date_gmt : null;
+	}
+
+	/**
+	 * Get the ID of the newest saved revision of a post.
+	 *
+	 * Goes by ID rather than date, which is site-local and can be off around a
+	 * timezone or clock change. Every revision counts whatever it is named,
+	 * since names changed in WordPress 3.6; only autosaves are left out.
+	 *
+	 * @since 1.0.0
+	 *
+	 * @param int $post_id A post ID.
+	 * @return int The revision ID, or 0 when the post has no revisions.
+	 */
+	private static function get_newest_revision_id( int $post_id ): int {
+		/**
+		 * WordPress database abstraction object.
+		 *
+		 * @var \wpdb $wpdb
+		 */
+		global $wpdb;
+
+		// Queried directly so no query filter can hide revisions and lower the
+		// floor. Uncached because it only runs when a floor is being set.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		$newest = $wpdb->get_var(
+			// The table name is interpolated because the %i placeholder needs
+			// WordPress 6.2 and the plugin supports 6.0.
+			$wpdb->prepare(
+				"SELECT MAX(ID) FROM {$wpdb->posts} WHERE post_parent = %d AND post_type = 'revision' AND post_status = 'inherit' AND post_name NOT LIKE %s",
+				$post_id,
+				'%' . $wpdb->esc_like( $post_id . '-autosave' ) . '%'
+			)
+		);
+
+		return (int) $newest;
+	}
+
+	/**
+	 * Work out the revision floor for a post that is public right now.
+	 *
+	 * The newest revision is the floor when it holds what is public. When it
+	 * differs from the post it predates what is public, and the floor sits
+	 * above it.
+	 *
+	 * @since 1.0.0
+	 *
+	 * @param WP_Post $post The post.
+	 * @return int The revision ID floor.
+	 */
+	private static function get_fresh_revision_floor( WP_Post $post ): int {
+		$newest_id = self::get_newest_revision_id( $post->ID );
+		if ( 0 === $newest_id ) {
+			return 0;
+		}
+
+		$newest = get_post( $newest_id );
+
+		return $newest instanceof WP_Post && self::revision_matches_post( $newest, $post ) ? $newest_id : $newest_id + 1;
+	}
+
+	/**
+	 * Store a post's public revision floor.
+	 *
+	 * Cached digests were built against the old value, so a change drops them.
+	 *
+	 * @since 1.0.0
+	 *
+	 * @param int $post_id A post ID.
+	 * @param int $floor   The revision ID floor, or {@see Digest::NOT_PUBLIC}.
+	 * @return void
+	 */
+	private static function set_public_revision_floor( int $post_id, int $floor ): void {
+		if ( self::get_public_revision_floor( $post_id ) === $floor ) {
+			return;
+		}
+
+		update_post_meta( $post_id, self::PUBLIC_REVISION_META, $floor );
+		self::flush_cache();
+	}
+
+	/**
+	 * Follow a post into and out of the published state.
+	 *
+	 * Leaving it marks the post as not public, so nothing stale is trusted
+	 * however the post comes back. Entering it sets the floor above every
+	 * revision saved so far, all of which predate publication; this runs
+	 * before the revision for the save itself is written.
+	 * {@see Digest::track_public_state()} then lowers it by one when the newest
+	 * of those revisions is what went public.
+	 *
+	 * The arguments are checked rather than typed because plugins call
+	 * wp_transition_post_status() with all sorts of values.
+	 *
+	 * @since 1.0.0
+	 *
+	 * @param mixed $new_status The new post status.
+	 * @param mixed $old_status The previous post status.
+	 * @param mixed $post       The post.
+	 * @return void
+	 */
+	public static function track_status_change( $new_status, $old_status, $post ): void {
+		if ( ! $post instanceof WP_Post || ! is_string( $new_status ) || ! is_string( $old_status ) ) {
+			return;
+		}
+
+		if ( $new_status === $old_status || ! post_type_supports( $post->post_type, 'revisions' ) ) {
+			return;
+		}
+
+		if ( 'publish' === $old_status ) {
+			self::set_public_revision_floor( $post->ID, self::NOT_PUBLIC );
+			return;
+		}
+
+		if ( 'publish' !== $new_status ) {
+			return;
+		}
+
+		if ( '' !== $post->post_password ) {
+			self::set_public_revision_floor( $post->ID, self::NOT_PUBLIC );
+			return;
+		}
+
+		$newest_id = self::get_newest_revision_id( $post->ID );
+		self::set_public_revision_floor( $post->ID, $newest_id > 0 ? $newest_id + 1 : 0 );
+
+		self::$just_published[ $post->ID ] = true;
+	}
+
+	/**
+	 * Settle the revision floor once a save has finished.
+	 *
+	 * Runs after the revision for the save has been written, and covers what
+	 * {@see Digest::track_status_change()} cannot see:
+	 *
+	 * - A password being added, which marks the post as not public.
+	 * - A post that is public while marked as not public, or whose password
+	 *   was just removed. It gets a fresh floor at its current content.
+	 * - A post published without its content changing. No revision is written
+	 *   for that save, so the newest earlier revision is what went public and
+	 *   the floor drops to include it.
+	 *
+	 * An ordinary save of a public post changes nothing and looks up no
+	 * revisions.
+	 *
+	 * The arguments are checked rather than typed because other code fires
+	 * wp_after_insert_post too, not always with what core passes.
+	 *
+	 * @since 1.0.0
+	 *
+	 * @param mixed $post_id     The post ID. The ID of `$post` is used.
+	 * @param mixed $post        The post after the save.
+	 * @param mixed $update      Whether an existing post was updated.
+	 * @param mixed $post_before The post before the save, when known.
+	 * @return void
+	 */
+	public static function track_public_state( $post_id, $post, $update = false, $post_before = null ): void {
+		if ( ! $post instanceof WP_Post ) {
+			return;
+		}
+
+		$post_id        = $post->ID;
+		$just_published = isset( self::$just_published[ $post_id ] );
+		unset( self::$just_published[ $post_id ] );
+
+		if ( 'publish' !== $post->post_status || ! post_type_supports( $post->post_type, 'revisions' ) ) {
+			return;
+		}
+
+		if ( '' !== $post->post_password ) {
+			self::set_public_revision_floor( $post_id, self::NOT_PUBLIC );
+			return;
+		}
+
+		$floor            = self::get_public_revision_floor( $post_id );
+		$password_removed = $post_before instanceof WP_Post && 'publish' === $post_before->post_status && '' !== $post_before->post_password;
+
+		if ( self::NOT_PUBLIC === $floor || $password_removed ) {
+			self::set_public_revision_floor( $post_id, self::get_fresh_revision_floor( $post ) );
+			return;
+		}
+
+		// The floor set on publication sits above every earlier revision. If the
+		// save added none, the newest earlier one may hold the published content.
+		if ( ! $just_published || null === $floor || $floor < 1 ) {
+			return;
+		}
+
+		$newest_id = self::get_newest_revision_id( $post_id );
+		if ( $newest_id > 0 && $newest_id < $floor ) {
+			$newest = get_post( $newest_id );
+			if ( $newest instanceof WP_Post && self::revision_matches_post( $newest, $post ) ) {
+				self::set_public_revision_floor( $post_id, $newest_id );
+			}
+		}
+	}
+
+	/**
+	 * Determine whether a revision holds the same title, content and excerpt
+	 * as its post.
+	 *
+	 * @since 1.0.0
+	 *
+	 * @param WP_Post $revision The revision.
+	 * @param WP_Post $post     The post.
+	 * @return bool Whether the three fields match.
+	 */
+	private static function revision_matches_post( WP_Post $revision, WP_Post $post ): bool {
+		foreach ( [ 'post_title', 'post_content', 'post_excerpt' ] as $field ) {
+			if ( normalize_whitespace( $revision->$field ) !== normalize_whitespace( $post->$field ) ) {
+				return false;
+			}
+		}
+
+		return true;
 	}
 
 	/**
@@ -618,7 +985,10 @@ class Digest {
 	private function get_grouping_key( array $change ): string {
 		switch ( $this->group_by ) {
 			case self::GROUP_BY_DATE:
-				return gmdate( 'Y-m-d', strtotime( $change['latest']->post_modified ) );
+				// The site's calendar date: post_modified is stored in site time.
+				$latest = $change['latest'] ?? null;
+
+				return $latest instanceof WP_Post ? substr( $latest->post_modified, 0, 10 ) : '';
 
 			case self::GROUP_BY_USER:
 				// Group by the first author (primary contributor).

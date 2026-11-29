@@ -271,12 +271,29 @@ class Test_Hardening extends TestCase {
 		try {
 			$this->run_uninstall();
 		} finally {
-			wp_using_ext_object_cache( $previous );
+			wp_using_ext_object_cache( (bool) $previous );
 		}
 
 		$this->assertFalse( get_option( '_transient_' . $key ) );
 		$this->assertFalse( get_option( '_transient_timeout_' . $key ) );
 		$this->assertSame( 'keep', get_option( '_transient_unrelated_plugin' ) );
+	}
+
+	public function test_uninstall_removes_post_meta(): void {
+		$tracked = self::factory()->post->create( [ 'post_type' => 'page' ] );
+		$marked  = self::factory()->post->create( [ 'post_type' => 'page' ] );
+
+		update_post_meta( $tracked, \RevisionsDigest\Digest::PUBLIC_REVISION_META, 123 );
+		update_post_meta( $marked, \RevisionsDigest\Digest::PUBLIC_REVISION_META, \RevisionsDigest\Digest::NOT_PUBLIC );
+		update_post_meta( $tracked, 'unrelated_meta', 'keep' );
+
+		$this->assertSame( '_revisions_digest_public_revision', \RevisionsDigest\Digest::PUBLIC_REVISION_META );
+
+		$this->run_uninstall();
+
+		$this->assertFalse( metadata_exists( 'post', $tracked, \RevisionsDigest\Digest::PUBLIC_REVISION_META ) );
+		$this->assertFalse( metadata_exists( 'post', $marked, \RevisionsDigest\Digest::PUBLIC_REVISION_META ) );
+		$this->assertSame( 'keep', get_post_meta( $tracked, 'unrelated_meta', true ) );
 	}
 
 	public function test_uninstall_removes_all_plugin_data(): void {
