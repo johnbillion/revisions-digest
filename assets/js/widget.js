@@ -10,11 +10,15 @@
 	const { __, _n, sprintf } = wp.i18n;
 
 	const STORAGE_KEY = 'revisions_digest_period';
+	// WordPress user setting that remembers "My content", read by the server too.
+	const MINE_SETTING = 'rdmine';
 	let widget = null;
 	let resultsContainer = null;
 	let loadingContainer = null;
 	let errorContainer = null;
 	let periodButtons = null;
+	let mineToggle = null;
+	let mine = false;
 	let showReviewedInput = null;
 
 	/**
@@ -39,10 +43,18 @@
 			showReviewedInput.addEventListener('change', syncReviewed);
 		}
 
+		mineToggle = widget.querySelector('.revisions-digest-mine-toggle');
+
 		// Set up event listeners for period buttons.
 		periodButtons.forEach(function (button) {
 			button.addEventListener('click', onPeriodClick);
 		});
+
+		// The server already rendered the results for the remembered choice.
+		if (mineToggle) {
+			mine = mineToggle.checked;
+			mineToggle.addEventListener('change', onMineChange);
+		}
 
 		// Restore saved period preference from sessionStorage.
 		const savedPeriod = sessionStorage.getItem(STORAGE_KEY);
@@ -57,6 +69,41 @@
 				fetchDigest(savedPeriod);
 			}
 		}
+	}
+
+	/**
+	 * Get the period of the active button.
+	 *
+	 * @return {string} The period value.
+	 */
+	function getActivePeriod() {
+		const active = widget.querySelector(
+			'.revisions-digest-period-btn.active'
+		);
+		return active ? active.getAttribute('data-period') : 'week';
+	}
+
+	/**
+	 * Handle a change of the "My content" checkbox.
+	 */
+	function onMineChange() {
+		mine = mineToggle.checked;
+		if (typeof window.setUserSetting === 'function') {
+			window.setUserSetting(MINE_SETTING, mine ? '1' : '0');
+		}
+
+		// Keep the link to the Content Changes screen on the same view.
+		const viewAll = widget.querySelector('.revisions-digest-view-all a');
+		if (viewAll) {
+			const url = new URL(viewAll.href);
+			if (mine) {
+				url.searchParams.set('mine', '1');
+			} else {
+				url.searchParams.delete('mine');
+			}
+			viewAll.href = url.toString();
+		}
+		fetchDigest(getActivePeriod());
 	}
 
 	/**
@@ -116,7 +163,8 @@
 				'revisions-digest/v1/digest?per_page=' +
 				getWidgetLimit() +
 				'&period=' +
-				encodeURIComponent(period),
+				encodeURIComponent(period) +
+				(mine ? '&mine=1' : ''),
 		})
 			.then(function (response) {
 				hideLoading();
@@ -174,10 +222,15 @@
 			resultsContainer.innerHTML =
 				'<p class="revisions-digest-empty">' +
 				escapeHtml(
-					__(
-						'There have been no content changes in this period.',
-						'revisions-digest'
-					)
+					mine
+						? __(
+								'Nobody else has changed your content in this period.',
+								'revisions-digest'
+							)
+						: __(
+								'There have been no content changes in this period.',
+								'revisions-digest'
+							)
 				) +
 				'</p>' +
 				renderOmittedNotice(countNotShown(response));

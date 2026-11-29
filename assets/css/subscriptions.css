@@ -111,3 +111,9 @@
 	margin-left: 5px;
 	color: #646970;
 }
+
+.revisions-digest-form .revisions-digest-scope-mine,
+#revisions-digest-edit-form .revisions-digest-scope-mine {
+	display: inline;
+	width: auto;
+}

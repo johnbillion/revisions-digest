@@ -22,9 +22,9 @@ For the chosen period (day, week or month) a digest lists:
 
 = Ways to read a digest =
 
-* **Dashboard widget** - a Recent Changes widget with expandable diffs, the number of lines added and removed for each edit, a Mark reviewed button that hides an entry until it is edited again, and Today, This Week and This Month views, for users who can edit the content in the digest.
-* **Content Changes screen** - the whole digest under Dashboard > Content Changes, with side-by-side diffs, filters for period, content type and author, grouping by date, author or terms, and pagination.
-* **Email** - subscribe to a daily, weekly or monthly email from the widget, for all tracked content or only some content types, authors, posts or terms. Every email has an unsubscribe link.
+* **Dashboard widget** - a Recent Changes widget with expandable diffs, the number of lines added and removed for each edit, a Mark reviewed button that hides an entry until it is edited again, Today, This Week and This Month views, and a My content filter that shows only changes other people made to your posts, for users who can edit the content in the digest.
+* **Content Changes screen** - the whole digest under Dashboard > Content Changes, with side-by-side diffs, filters for period, content type, author and My content, grouping by date, author or terms, and pagination.
+* **Email** - subscribe to a daily, weekly or monthly email from the widget, for all tracked content, only some content types, authors, posts or terms, or only changes other people made to your content. Every email has an unsubscribe link.
 * **RSS feed** - an optional feed for logged in users who can edit the content in the digest.
 * **REST API** - `GET /wp-json/revisions-digest/v1/digest` for users who can edit the content in the digest.
 * **Abilities API** - a `revisions-digest/get-digest` ability on WordPress 6.9 or later, so AI agents and MCP clients can ask what changed, for users who can edit the content in the digest.
@@ -100,6 +100,10 @@ Yes. Use Mark reviewed on an entry in the dashboard widget and it is hidden for 
 
 Yes. Add post IDs or term IDs to the watch list under Settings > Reading and the digest only includes those posts and any post in those terms.
 
+= Can I see only changes other people made to my posts? =
+
+Yes. Tick My content in the dashboard widget, or tick "Only changes other people made to my content" on an email subscription. It includes edits to posts you wrote when someone else was involved, your posts that someone else published or trashed, and your posts trashed before 1.2.0 (when who trashed them was not recorded). Edits only you made, and posts you published or trashed yourself, are left out. The Content Changes screen has the same filter.
+
 = Can an email subscription cover only some content? =
 
 Yes. When adding or editing a subscription in the widget, open "Limit what this subscription includes" and pick content types, authors, or post and term IDs to watch. Parts left empty use the site-wide settings. A subscription can only narrow the content types set under Settings > Reading, and still only includes posts its owner can edit.
@@ -133,6 +137,7 @@ For each edited, published post without a password, the title and the changed li
 * REST API: new `post_type`, `author` and `split_view` parameters, and `post_type` and `group_label` fields on each change.
 * Add optional AI summaries of each edited post, from the WordPress AI client or the `revisions_digest_ai_summary` filter. Off by default.
 * Each email subscription can choose its own scope: content types, authors, and watched posts and terms. Subscriptions with no scope keep using the site-wide settings.
+* Add a My content view: a widget toggle, an email subscription option and a `mine` REST API parameter that show only changes other people made to your content.
 * Show block-aware diffs: changed text without block markup, attribute changes in words, and added, removed and moved blocks. Classic content keeps the line diff. Turn it off with the `revisions_digest_block_diffs` filter.
 * Add `diff_format` to REST API changes.
 * Register the digest with the Abilities API as `revisions-digest/get-digest` on WordPress 6.9 or later.

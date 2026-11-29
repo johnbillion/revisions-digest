@@ -107,7 +107,7 @@ final class Abilities {
 	/**
 	 * Get the input schema of the get-digest ability.
 	 *
-	 * Matches the `period` and `group_by` parameters of the REST route.
+	 * Matches the `period`, `group_by` and `mine` parameters of the REST route.
 	 *
 	 * @since 1.2.0
 	 *
@@ -130,6 +130,11 @@ final class Abilities {
 					'type'        => 'string',
 					'default'     => Digest::GROUP_BY_POST,
 					'enum'        => Digest::GROUPINGS,
+				],
+				'mine'     => [
+					'description' => __( 'Only include changes other people made to the current user\'s content.', 'revisions-digest' ),
+					'type'        => 'boolean',
+					'default'     => false,
 				],
 			],
 		];
@@ -155,6 +160,10 @@ final class Abilities {
 					'description' => __( 'How the changes are grouped.', 'revisions-digest' ),
 					'type'        => 'string',
 					'enum'        => Digest::GROUPINGS,
+				],
+				'mine'     => [
+					'description' => __( 'Whether the digest is limited to changes other people made to the current user\'s content.', 'revisions-digest' ),
+					'type'        => 'boolean',
 				],
 				'changes'  => [
 					'description' => __( 'Content changes in the period.', 'revisions-digest' ),
@@ -221,8 +230,10 @@ final class Abilities {
 		$input    = is_array( $input ) ? $input : [];
 		$period   = isset( $input['period'] ) && is_string( $input['period'] ) ? $input['period'] : Digest::PERIOD_WEEK;
 		$group_by = isset( $input['group_by'] ) && is_string( $input['group_by'] ) ? $input['group_by'] : Digest::GROUP_BY_POST;
+		$mine     = true === ( $input['mine'] ?? false );
 
-		$digest  = new Digest( $period, $group_by );
+		// "My content" is always the current user's, never another user's.
+		$digest  = new Digest( $period, $group_by, null, $mine ? [ 'mine' => get_current_user_id() ] : [] );
 		$changes = Change_Formatter::format_all(
 			Change_Formatter::flatten( Digest::filter_for_user( $digest->get_changes() ) ),
 			$group_by
@@ -231,6 +242,7 @@ final class Abilities {
 		return [
 			'period'   => $period,
 			'group_by' => $group_by,
+			'mine'     => $mine,
 			'changes'  => $changes,
 			'count'    => count( $changes ),
 			'total'    => count( $changes ),

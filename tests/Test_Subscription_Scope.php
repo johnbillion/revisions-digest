@@ -254,6 +254,7 @@ class Test_Subscription_Scope extends TestCase {
 				'authors'    => [ self::$users['editor'] ],
 				'post_ids'   => [ $post_id ],
 				'term_ids'   => [ $term_id ],
+				'mine'       => false,
 			],
 			get_subscription( $id )['scope']
 		);

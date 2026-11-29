@@ -74,6 +74,7 @@
 				? args.content_type
 				: '',
 			author: author > 0 ? author : 0,
+			mine: args.mine === '1',
 			groupBy: groupings.includes(args.group_by) ? args.group_by : 'post',
 			splitView:
 				args.split === '1' ||
@@ -94,6 +95,7 @@
 			period: state.period,
 			content_type: state.postType || undefined,
 			changed_by: state.author || undefined,
+			mine: state.mine ? '1' : undefined,
 			group_by: 'post' === state.groupBy ? undefined : state.groupBy,
 			split:
 				state.splitView === DEFAULT_SPLIT_VIEW
@@ -663,6 +665,7 @@
 						group_by: state.groupBy,
 						post_type: state.postType || undefined,
 						author: state.author || undefined,
+						mine: state.mine || undefined,
 						split_view: state.splitView,
 						page: state.page,
 						per_page: config.perPage || 10,
@@ -768,6 +771,7 @@
 				state.period,
 				state.postType,
 				state.author,
+				state.mine,
 				state.groupBy,
 				state.splitView,
 				state.page,
@@ -854,6 +858,18 @@
 				__nextHasNoMarginBottom: true,
 				__next40pxDefaultSize: true,
 			}),
+			el(ToggleControl, {
+				label: __('My content', 'revisions-digest'),
+				help: __(
+					'Only changes other people made to posts you wrote.',
+					'revisions-digest'
+				),
+				checked: state.mine,
+				onChange(mine) {
+					updateState({ mine });
+				},
+				__nextHasNoMarginBottom: true,
+			}),
 			el(SelectControl, {
 				label: __('Group by', 'revisions-digest'),
 				value: state.groupBy,
@@ -884,7 +900,7 @@
 			body = el(
 				'p',
 				{ className: 'revisions-digest-empty' },
-				state.postType || state.author
+				state.postType || state.author || state.mine
 					? __('No changes match these filters.', 'revisions-digest')
 					: __(
 							'There have been no content changes in this period.',

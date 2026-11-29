@@ -1204,7 +1204,7 @@ class Test_Subscription_Security extends TestCase {
 		$this->assertTrue( $response['success'] );
 
 		ob_start();
-		\RevisionsDigest\render_widget_content( [] );
+		\RevisionsDigest\widget( null, [] );
 		$html = (string) ob_get_clean();
 		$this->assertStringContainsString( 'revisions-digest-add-subscription', $html );
 
@@ -1216,7 +1216,7 @@ class Test_Subscription_Security extends TestCase {
 		$this->act_as( 'contributor' );
 
 		ob_start();
-		\RevisionsDigest\render_widget_content( [] );
+		\RevisionsDigest\widget( null, [] );
 		$html = (string) ob_get_clean();
 		$this->assertStringNotContainsString( 'revisions-digest-add-subscription', $html );
 

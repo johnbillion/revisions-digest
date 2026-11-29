@@ -97,8 +97,11 @@ class REST_Controller extends WP_REST_Controller {
 		$post_types = array_values( array_filter( (array) $request->get_param( 'post_type' ), 'is_string' ) );
 		$author_ids = array_values( array_filter( array_map( 'absint', (array) $request->get_param( 'author' ) ) ) );
 		$split_view = (bool) $request->get_param( 'split_view' );
+		$mine       = true === $request->get_param( 'mine' );
 
-		$digest      = new Digest( $period, $group_by );
+		// "My content" is always the current user's, never another user's.
+		$scope       = $mine ? [ 'mine' => get_current_user_id() ] : [];
+		$digest      = new Digest( $period, $group_by, null, $scope );
 		$all_changes = Digest::filter_for_user( $digest->get_changes() );
 
 		// Flatten grouped results into a flat list for pagination.
@@ -132,6 +135,7 @@ class REST_Controller extends WP_REST_Controller {
 			[
 				'period'     => $period,
 				'group_by'   => $group_by,
+				'mine'       => $mine,
 				'split_view' => $split_view,
 				'changes'    => $response_data,
 				'count'      => count( $response_data ),
@@ -265,6 +269,12 @@ class REST_Controller extends WP_REST_Controller {
 					'context'     => [ 'view' ],
 					'readonly'    => true,
 				],
+				'mine'       => [
+					'description' => __( 'Whether the digest is limited to changes other people made to the current user\'s content.', 'revisions-digest' ),
+					'type'        => 'boolean',
+					'context'     => [ 'view' ],
+					'readonly'    => true,
+				],
 				'changes'    => [
 					'description' => __( 'Content changes in the period.', 'revisions-digest' ),
 					'type'        => 'array',
@@ -341,6 +351,13 @@ class REST_Controller extends WP_REST_Controller {
 				'type'              => 'string',
 				'default'           => Digest::GROUP_BY_POST,
 				'enum'              => Digest::GROUPINGS,
+				'sanitize_callback' => 'rest_sanitize_request_arg',
+				'validate_callback' => 'rest_validate_request_arg',
+			],
+			'mine'       => [
+				'description'       => __( 'Only include changes other people made to the current user\'s content.', 'revisions-digest' ),
+				'type'              => 'boolean',
+				'default'           => false,
 				'sanitize_callback' => 'rest_sanitize_request_arg',
 				'validate_callback' => 'rest_validate_request_arg',
 			],

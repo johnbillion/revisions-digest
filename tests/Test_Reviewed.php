@@ -354,8 +354,8 @@ class Test_Reviewed extends TestCase {
 
 		$this->assertSame( 1, substr_count( $output, 'class="activity-block is-reviewed" data-digest-entry' ) );
 		$this->assertSame( 1, substr_count( $output, 'class="activity-block" data-digest-entry' ) );
-		// The subscription form is an activity block too, but not an entry.
-		$this->assertStringContainsString( 'class="activity-block revisions-digest-subscriptions"', $output );
+		// The subscription form is an activity block too, but not an entry. It sits outside the results.
+		$this->assertStringNotContainsString( 'revisions-digest-subscriptions', $output );
 		$this->assertStringContainsString( 'data-post-id="' . $page_id . '"', $output );
 		$this->assertStringContainsString( 'Mark not reviewed<span class="screen-reader-text">', $output );
 		$this->assertStringContainsString( 'Mark reviewed<span class="screen-reader-text">: Brand new</span>', $output );

@@ -64,6 +64,10 @@
 				formData.append(name, input.value);
 			}
 		});
+		const mine = form.querySelector('input[name="mine"]');
+		if (mine && mine.checked) {
+			formData.append('mine', '1');
+		}
 	}
 
 	// Fill the scope fields of a form from a stored scope.
@@ -88,9 +92,14 @@
 				input.value = (scope[name] || []).join(', ');
 			}
 		});
+		const mine = form.querySelector('input[name="mine"]');
+		if (mine) {
+			mine.checked = !!scope.mine;
+		}
 		const details = form.querySelector('.revisions-digest-scope');
 		if (details) {
 			details.open =
+				!!scope.mine ||
 				postTypes.length > 0 ||
 				authorIds.length > 0 ||
 				(scope.post_ids || []).length > 0 ||

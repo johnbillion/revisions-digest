@@ -35,7 +35,7 @@ const SCOPE_MAX_ITEMS = 50;
  *
  * @since 1.2.0
  *
- * @return array{post_types: string[], authors: int[], post_ids: int[], term_ids: int[]} The empty scope.
+ * @return array{post_types: string[], authors: int[], post_ids: int[], term_ids: int[], mine: bool} The empty scope.
  */
 function get_empty_subscription_scope(): array {
 	return [
@@ -43,6 +43,7 @@ function get_empty_subscription_scope(): array {
 		'authors'    => [],
 		'post_ids'   => [],
 		'term_ids'   => [],
+		'mine'       => false,
 	];
 }
 
@@ -56,7 +57,7 @@ function get_empty_subscription_scope(): array {
  * @since 1.2.0
  *
  * @param mixed $subscription The subscription data.
- * @return array{post_types: string[], authors: int[], post_ids: int[], term_ids: int[]} The scope.
+ * @return array{post_types: string[], authors: int[], post_ids: int[], term_ids: int[], mine: bool} The scope.
  */
 function get_subscription_scope( $subscription ): array {
 	$scope  = get_empty_subscription_scope();
@@ -75,6 +76,8 @@ function get_subscription_scope( $subscription ): array {
 			}
 		}
 	}
+
+	$scope['mine'] = true === ( $stored['mine'] ?? false );
 
 	return $scope;
 }
@@ -302,7 +305,7 @@ function parse_scope_ids( $value ): ?array {
  * @param int                  $owner_id The ID of the user who owns the subscription.
  * @param array<string, mixed> $stored   Optional. The scope stored on the subscription, from
  *                                       {@see get_subscription_scope()}.
- * @return array{post_types: string[], authors: int[], post_ids: int[], term_ids: int[]}|WP_Error The scope, or an error.
+ * @return array{post_types: string[], authors: int[], post_ids: int[], term_ids: int[], mine: bool}|WP_Error The scope, or an error.
  */
 function sanitize_subscription_scope( $value, int $owner_id, array $stored = [] ) {
 	$stored = get_subscription_scope( [ 'scope' => $stored ] );
@@ -379,6 +382,7 @@ function sanitize_subscription_scope( $value, int $owner_id, array $stored = [] 
 	$scope['authors']    = $authors;
 	$scope['post_ids']   = $post_ids;
 	$scope['term_ids']   = $term_ids;
+	$scope['mine']       = in_array( $value['mine'] ?? false, [ true, 1, '1', 'true', 'on' ], true );
 
 	return $scope;
 }
@@ -415,6 +419,11 @@ function get_subscription_digest_scope( array $subscription ): array {
 			'post_ids' => $scope['post_ids'],
 			'term_ids' => $scope['term_ids'],
 		];
+	}
+
+	// "My content" always means the owner's, whoever set it up.
+	if ( $scope['mine'] ) {
+		$digest_scope['mine'] = get_subscription_owner_id( $subscription );
 	}
 
 	/**
@@ -462,6 +471,12 @@ function get_subscription_scope_summary( $subscription ): string {
 	}
 
 	$parts = [];
+
+	if ( $scope['mine'] ) {
+		$parts[] = get_subscription_owner_id( $subscription ) === get_current_user_id()
+			? __( 'Others\' changes to my content', 'revisions-digest' )
+			: __( 'Others\' changes to the owner\'s content', 'revisions-digest' );
+	}
 
 	if ( [] !== $scope['post_types'] ) {
 		$labels = [];
@@ -545,6 +560,9 @@ function render_subscription_scope_fields( string $prefix ): void {
 				<span id="<?php echo esc_attr( $prefix ); ?>-authors-help" class="description"><?php esc_html_e( 'Only changes by these authors.', 'revisions-digest' ); ?></span>
 			</p>
 		<?php endif; ?>
+		<p>
+			<label class="revisions-digest-scope-mine"><input type="checkbox" name="mine" value="1" /> <?php esc_html_e( 'Only changes other people made to my content', 'revisions-digest' ); ?></label>
+		</p>
 		<p>
 			<label for="<?php echo esc_attr( $prefix ); ?>-post-ids"><?php esc_html_e( 'Watch post IDs:', 'revisions-digest' ); ?></label>
 			<input type="text" id="<?php echo esc_attr( $prefix ); ?>-post-ids" name="post_ids" inputmode="numeric" placeholder="<?php esc_attr_e( 'e.g. 12, 34', 'revisions-digest' ); ?>" />
