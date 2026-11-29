@@ -110,4 +110,38 @@ class Test_Lifecycle extends TestCase {
 
 		delete_option( 'revisions_digest_watch' );
 	}
+
+	/**
+	 * Added and removed entries with no resolvable author get a toggle label
+	 * that matches the status line it opens to.
+	 */
+	public function test_widget_labels_added_and_removed_entries_without_author(): void {
+		wp_set_current_user( 0 );
+		$added = self::post_factory( [
+			'post_title'  => 'Fresh',
+			'post_author' => 0,
+			'post_date'   => date( 'Y-m-d H:i:s', strtotime( '-1 day' ) ),
+		] );
+		$removed = self::post_factory( [
+			'post_title'  => 'Gone',
+			'post_author' => 0,
+			'post_date'   => date( 'Y-m-d H:i:s', strtotime( '-2 months' ) ),
+		] );
+		wp_trash_post( $removed->ID );
+
+		$changes = ( new Digest() )->get_changes();
+		$this->assertSame( [ 0 ], $this->entry_for( $changes, $added->ID )['authors'] );
+		$this->assertSame( [ 0 ], $this->entry_for( $changes, $removed->ID )['authors'] );
+
+		// An editor views the widget, so the edit links resolve.
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'editor' ] ) );
+
+		ob_start();
+		\RevisionsDigest\render_widget_content( $changes );
+		$widget = (string) ob_get_clean();
+
+		$this->assertStringContainsString( '<summary>New content</summary>', $widget );
+		$this->assertStringContainsString( '<summary>Removed content</summary>', $widget );
+		$this->assertStringNotContainsString( 'View changes', $widget );
+	}
 }

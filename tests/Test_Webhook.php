@@ -57,6 +57,23 @@ class Test_Webhook extends TestCase {
 		$this->assertSame( 7, $payload['changes'][0]['post_id'] );
 	}
 
+	public function test_build_payload_counts_only_resolvable_authors(): void {
+		$ada = self::factory()->user->create();
+
+		// Author 0 is a revision saved without a user, 999999 a deleted one.
+		$payload = \RevisionsDigest\build_webhook_payload(
+			[
+				[
+					'post_id' => 7,
+					'latest'  => null,
+					'authors' => [ $ada, 0, 999999 ],
+				],
+			]
+		);
+
+		$this->assertSame( 1, $payload['changes'][0]['authors'] );
+	}
+
 	public function test_build_payload_is_filterable() {
 		add_filter(
 			'revisions_digest_webhook_payload',

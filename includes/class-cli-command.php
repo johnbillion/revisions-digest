@@ -121,7 +121,7 @@ class CLI_Command {
 			$rows[] = [
 				'post_id'  => (int) ( $change['post_id'] ?? 0 ),
 				'title'    => $latest instanceof \WP_Post ? $latest->post_title : '',
-				'authors'  => count( (array) ( $change['authors'] ?? [] ) ),
+				'authors'  => count( Digest::get_author_names( (array) ( $change['authors'] ?? [] ) ) ),
 				'modified' => $latest instanceof \WP_Post ? $latest->post_modified : '',
 			];
 		}

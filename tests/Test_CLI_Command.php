@@ -33,10 +33,22 @@ class Test_CLI_Command extends TestCase {
 		$this->assertTrue( class_exists( CLI_Command::class ) );
 	}
 
+	public function test_to_rows_counts_only_resolvable_authors(): void {
+		$ada = self::factory()->user->create();
+
+		// Author 0 is a revision saved without a user, 999999 a deleted one.
+		$rows = CLI_Command::to_rows( [ $this->fake_change( 11, 'Alpha', [ $ada, 0, 999999 ] ) ] );
+
+		$this->assertSame( 1, $rows[0]['authors'] );
+	}
+
 	public function test_to_rows_on_flat_changes() {
+		$ada   = self::factory()->user->create();
+		$grace = self::factory()->user->create();
+
 		$changes = [
-			$this->fake_change( 11, 'Alpha', [ 1 ] ),
-			$this->fake_change( 22, 'Beta', [ 1, 2 ] ),
+			$this->fake_change( 11, 'Alpha', [ $ada ] ),
+			$this->fake_change( 22, 'Beta', [ $ada, $grace ] ),
 		];
 
 		$rows = CLI_Command::to_rows( $changes );
