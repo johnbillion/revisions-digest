@@ -66,7 +66,7 @@ class Digest {
 	 *
 	 * @since 1.0.0
 	 */
-	const CACHE_SCHEMA = 3;
+	const CACHE_SCHEMA = 4;
 
 	/**
 	 * Post meta key holding the lowest revision ID that is safe to diff for a
@@ -355,7 +355,33 @@ class Digest {
 			$seen[]    = $removed_id;
 		}
 
+		// Most recently changed content first, whatever the type of change.
+		// Changes made at the same moment fall back to the newest post ID, so
+		// the order does not depend on the sort being stable.
+		usort(
+			$changes,
+			static function ( array $a, array $b ): int {
+				$by_date = strcmp( self::get_change_modified( $b ), self::get_change_modified( $a ) );
+
+				return 0 !== $by_date ? $by_date : $b['post_id'] <=> $a['post_id'];
+			}
+		);
+
 		return $this->group_changes( $changes );
+	}
+
+	/**
+	 * Get the GMT modified date of a change, used for ordering.
+	 *
+	 * @since 1.1.0
+	 *
+	 * @param array<mixed> $change A change entry.
+	 * @return string MySQL datetime, or an empty string when unknown.
+	 */
+	private static function get_change_modified( array $change ): string {
+		$latest = $change['latest'] ?? null;
+
+		return $latest instanceof WP_Post ? $latest->post_modified_gmt : '';
 	}
 
 	/**
@@ -428,6 +454,10 @@ class Digest {
 				'post_type'    => self::get_post_types(),
 				'post_status'  => 'publish',
 				'has_password' => false,
+				'orderby'      => [
+					'modified' => 'DESC',
+					'ID'       => 'DESC',
+				],
 				'date_query'   => [
 					'after'  => gmdate( 'Y-m-d H:i:s', $timeframe ),
 					'column' => 'post_modified_gmt',
@@ -479,6 +509,10 @@ class Digest {
 				'has_password' => false,
 				'meta_key'     => '_wp_trash_meta_status', // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key
 				'meta_value'   => 'publish', // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value
+				'orderby'      => [
+					'modified' => 'DESC',
+					'ID'       => 'DESC',
+				],
 				'date_query'   => [
 					'after'  => gmdate( 'Y-m-d H:i:s', $timeframe ),
 					'column' => 'post_modified_gmt',
