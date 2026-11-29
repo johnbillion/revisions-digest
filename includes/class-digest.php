@@ -12,6 +12,8 @@ namespace RevisionsDigest;
 use WP_Query;
 use WP_Post;
 use Text_Diff;
+use Text_Diff_Op;
+use Text_Diff_Op_copy;
 use Text_Diff_Renderer;
 use WP_Text_Diff_Renderer_Table;
 
@@ -193,8 +195,9 @@ class Digest {
 				require_once ABSPATH . WPINC . '/wp-diff.php';
 			}
 
-			// @TODO this includes the author of the first revision, which it should not
-			$authors = array_unique( array_map( 'intval', wp_list_pluck( $revisions, 'post_author' ) ) );
+			// The earliest revision is the "before" side of the diff, so its
+			// author's change is not shown. That holds even when it falls in the period.
+			$authors = array_values( array_unique( array_map( 'intval', wp_list_pluck( array_slice( $revisions, 0, -1 ), 'post_author' ) ) ) );
 			$bounds  = $this->get_bound_revisions( $revisions );
 			$diff    = $this->get_diff( $bounds['latest'], $bounds['earliest'] );
 
@@ -595,7 +598,7 @@ class Digest {
 
 			case self::GROUP_BY_USER:
 				// Group by the first author (primary contributor).
-				return (string) $change['authors'][0];
+				return (string) ( $change['authors'][0] ?? 0 );
 
 			case self::GROUP_BY_TAXONOMY:
 				// Get all taxonomies for the post.
@@ -679,10 +682,10 @@ class Digest {
 
 		$period_desc = $this->get_period_description();
 
-		if ( 1 === $author_count ) {
+		if ( $author_count <= 1 ) {
 			return sprintf(
 				'%s made %d changes %s',
-				reset( $unique_authors ),
+				$author_count ? reset( $unique_authors ) : __( 'Someone', 'revisions-digest' ),
 				$count,
 				$period_desc
 			);
@@ -711,7 +714,8 @@ class Digest {
 			}
 		}
 
-		$author_list = implode( ' and ', $authors );
+		// Revisions saved by cron or WP-CLI, or by a since deleted user, have no author to name.
+		$author_list = empty( $authors ) ? __( 'Someone', 'revisions-digest' ) : implode( ' and ', $authors );
 		$latest      = $change['latest'] ?? null;
 		$time_desc   = $latest instanceof WP_Post ? $this->get_time_description( $latest->post_modified ) : '';
 		$type        = $change['type'] ?? 'modified';
@@ -781,14 +785,33 @@ class Digest {
 	 * @return string Size description.
 	 */
 	private function get_change_size_description( Text_Diff $diff ): string {
-		$edits         = $diff->getEdits();
+		/**
+		 * The diff operations.
+		 *
+		 * @var Text_Diff_Op[] $edits
+		 */
+		$edits         = $diff->getDiff();
 		$total_changes = 0;
+		$deleted       = 0;
+		$added         = 0;
 
 		foreach ( $edits as $edit ) {
-			if ( isset( $edit->orig, $edit->final ) ) {
-				$total_changes += max( count( $edit->orig ), count( $edit->final ) );
+			// A copy op carries unchanged lines and ends a run of changes.
+			if ( $edit instanceof Text_Diff_Op_copy ) {
+				$total_changes += max( $deleted, $added );
+				$deleted        = 0;
+				$added          = 0;
+				continue;
 			}
+
+			// Some engines report a rewritten run as separate delete and add
+			// ops, so add up each side of the run before comparing them. One
+			// side is false for add and delete ops.
+			$deleted += is_array( $edit->orig ) ? count( $edit->orig ) : 0;
+			$added   += is_array( $edit->final ) ? count( $edit->final ) : 0;
 		}
+
+		$total_changes += max( $deleted, $added );
 
 		if ( $total_changes < 5 ) {
 			return 'small changes';

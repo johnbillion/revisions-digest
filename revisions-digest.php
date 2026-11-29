@@ -247,11 +247,16 @@ function render_widget_content( array $changes ): void {
 				)
 			);
 
-			/* translators: %l: comma-separated list of author names */
-			$changes_by = wp_sprintf(
-				__( 'Changed by %l', 'revisions-digest' ),
-				$authors
-			);
+			if ( empty( $authors ) ) {
+				// No author could be resolved, so there is nobody to name.
+				$changes_by = __( 'View changes', 'revisions-digest' );
+			} else {
+				/* translators: %l: comma-separated list of author names */
+				$changes_by = wp_sprintf(
+					__( 'Changed by %l', 'revisions-digest' ),
+					$authors
+				);
+			}
 			echo '<details class="revisions-digest-details">';
 			printf(
 				'<summary>%1$s</summary>',
@@ -1131,6 +1136,7 @@ function get_email_content( array $changes, string $unsubscribe_url = '' ): stri
 				);
 				?>
 
+				<?php if ( ! empty( $authors ) ) : ?>
 				<p class="authors">
 					<?php
 					echo esc_html(
@@ -1142,6 +1148,7 @@ function get_email_content( array $changes, string $unsubscribe_url = '' ): stri
 					);
 					?>
 				</p>
+				<?php endif; ?>
 
 				<?php $change_type = $change['type'] ?? 'modified'; ?>
 				<?php if ( 'added' === $change_type ) : ?>

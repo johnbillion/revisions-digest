@@ -392,10 +392,7 @@ class Test_Digest_Class extends TestCase {
 	}
 
 	/**
-	 * Text_Diff::getEdits() is not available in all WP test environments.
-	 *
 	 * @group digest
-	 * @requires function Text_Diff::getEdits
 	 */
 	public function test_grouped_changes_include_descriptions() {
 		$this->create_page_with_revisions(
@@ -413,5 +410,347 @@ class Test_Digest_Class extends TestCase {
 		$this->assertArrayHasKey( 'description', $first );
 		$this->assertArrayHasKey( 'changes', $first );
 		$this->assertNotEmpty( $first['description'] );
+	}
+
+	/**
+	 * Data provider: every grouping mode.
+	 *
+	 * @return array<string, array{string}>
+	 */
+	public function data_group_by_modes(): array {
+		return [
+			'post'     => [ Digest::GROUP_BY_POST ],
+			'date'     => [ Digest::GROUP_BY_DATE ],
+			'user'     => [ Digest::GROUP_BY_USER ],
+			'taxonomy' => [ Digest::GROUP_BY_TAXONOMY ],
+		];
+	}
+
+	/**
+	 * A modified entry gets a size description in every grouping mode.
+	 *
+	 * @group digest
+	 * @dataProvider data_group_by_modes
+	 *
+	 * @param string $group_by Grouping mode.
+	 */
+	public function test_grouped_changes_describe_modified_entry( string $group_by ): void {
+		$author = self::factory()->user->create( [ 'display_name' => 'Ada Editor' ] );
+		wp_set_current_user( $author );
+
+		$page = $this->create_page_with_revisions(
+			'Old text',
+			'New text for descriptions',
+			strtotime( '-10 days' ),
+			strtotime( '-2 days' )
+		);
+
+		$grouped = ( new Digest( Digest::PERIOD_WEEK, $group_by ) )->get_grouped_changes();
+
+		$this->assertCount( 1, $grouped );
+		$group = reset( $grouped );
+		$this->assertSame( 'Ada Editor made small changes 2 days ago', $group['description'] );
+		$this->assertCount( 1, $group['changes'] );
+		$this->assertSame( $page->ID, $group['changes'][0]['post_id'] );
+		$this->assertSame( 'modified', $group['changes'][0]['type'] );
+	}
+
+	/**
+	 * The get_digest_with_descriptions() wrapper describes a modified entry.
+	 *
+	 * @group digest
+	 */
+	public function test_get_digest_with_descriptions_describes_modified_entry(): void {
+		$this->create_page_with_revisions(
+			'Old text',
+			'New text for descriptions',
+			strtotime( '-10 days' ),
+			strtotime( '-2 days' )
+		);
+
+		$described = \RevisionsDigest\get_digest_with_descriptions( Digest::PERIOD_WEEK, Digest::GROUP_BY_USER );
+
+		$this->assertCount( 1, $described );
+		$this->assertStringContainsString( 'made small changes', reset( $described )['description'] );
+	}
+
+	/**
+	 * A cached digest can still be described.
+	 *
+	 * @group digest
+	 * @group cache
+	 */
+	public function test_grouped_changes_describe_cached_modified_entry(): void {
+		$this->create_page_with_revisions(
+			'Old text',
+			'New text for descriptions',
+			strtotime( '-10 days' ),
+			strtotime( '-2 days' )
+		);
+
+		$digest = new Digest( Digest::PERIOD_WEEK );
+		$digest->get_changes();
+		$this->assertNotFalse( get_transient( $digest->get_cache_key() ) );
+
+		$grouped = ( new Digest( Digest::PERIOD_WEEK ) )->get_grouped_changes();
+
+		$this->assertCount( 1, $grouped );
+		$this->assertStringContainsString( 'made small changes', reset( $grouped )['description'] );
+	}
+
+	/**
+	 * Data provider: old content, new content and the expected size wording.
+	 *
+	 * @return array<string, array{string, string, string}>
+	 */
+	public function data_change_sizes(): array {
+		$lines = static function ( string $prefix, int $count ): string {
+			$lines = [];
+			for ( $i = 1; $i <= $count; $i++ ) {
+				$lines[] = $prefix . ' line ' . $i;
+			}
+			return implode( "\n", $lines );
+		};
+
+		$unchanged = $lines( 'Same', 60 );
+
+		return [
+			'one changed line among many unchanged' => [
+				$unchanged . "\nOld line",
+				$unchanged . "\nNew line",
+				'small changes',
+			],
+			'added lines only'                      => [
+				$unchanged,
+				$unchanged . "\n" . $lines( 'Added', 5 ),
+				'several changes',
+			],
+			'deleted lines only'                    => [
+				$unchanged . "\n" . $lines( 'Deleted', 20 ),
+				$unchanged,
+				'substantial changes',
+			],
+			'many replaced lines'                   => [
+				$lines( 'Old', 50 ),
+				$lines( 'New', 50 ),
+				'major changes',
+			],
+		];
+	}
+
+	/**
+	 * The size wording counts changed lines only, whichever side they are on.
+	 *
+	 * @group digest
+	 * @dataProvider data_change_sizes
+	 *
+	 * @param string $old_content Content of the older revision.
+	 * @param string $new_content Content of the newer revision.
+	 * @param string $expected    Expected size wording.
+	 */
+	public function test_description_reflects_change_size( string $old_content, string $new_content, string $expected ): void {
+		$this->create_page_with_revisions(
+			$old_content,
+			$new_content,
+			strtotime( '-10 days' ),
+			strtotime( '-2 days' )
+		);
+
+		$grouped = ( new Digest( Digest::PERIOD_WEEK ) )->get_grouped_changes();
+
+		$this->assertCount( 1, $grouped );
+		$this->assertStringContainsString( 'made ' . $expected, reset( $grouped )['description'] );
+	}
+
+	/**
+	 * A rewritten run counts once when the diff engine reports it as separate
+	 * delete and add ops, as the xdiff engine does.
+	 *
+	 * @group digest
+	 */
+	public function test_change_size_counts_split_delete_and_add_ops_once(): void {
+		require_once ABSPATH . WPINC . '/wp-diff.php';
+
+		$diff = new \Text_Diff( 'auto', [ [], [] ] );
+
+		// Three rewritten lines between unchanged ones, then two more further down.
+		$diff->_edits = [
+			new \Text_Diff_Op_copy( [ 'same' ] ),
+			new \Text_Diff_Op_delete( [ 'old 1' ] ),
+			new \Text_Diff_Op_delete( [ 'old 2' ] ),
+			new \Text_Diff_Op_delete( [ 'old 3' ] ),
+			new \Text_Diff_Op_add( [ 'new 1' ] ),
+			new \Text_Diff_Op_add( [ 'new 2' ] ),
+			new \Text_Diff_Op_add( [ 'new 3' ] ),
+			new \Text_Diff_Op_copy( [ 'same' ] ),
+			new \Text_Diff_Op_add( [ 'new 4' ] ),
+		];
+
+		$describe = \Closure::bind(
+			function () use ( $diff ): string {
+				return $this->get_change_size_description( $diff );
+			},
+			new Digest(),
+			Digest::class
+		);
+
+		// Four changed lines. Counting the deletes and adds separately gives seven.
+		$this->assertSame( 'small changes', $describe() );
+	}
+
+	/**
+	 * The author of the baseline revision made no change in the period, so is
+	 * not credited in the stored change, the description or the widget.
+	 *
+	 * @group digest
+	 */
+	public function test_baseline_revision_author_is_not_credited(): void {
+		global $wpdb;
+
+		$bob = self::factory()->user->create( [ 'display_name' => 'Bob Baseline' ] );
+		$ada = self::factory()->user->create(
+			[
+				'display_name' => 'Ada Editor',
+				'role'         => 'editor',
+			]
+		);
+
+		wp_set_current_user( $ada );
+		$page = $this->create_page_with_revisions(
+			'Old text',
+			'New text',
+			strtotime( '-1 month' ),
+			strtotime( '-2 days' )
+		);
+
+		// Bob saved the page a month ago, Ada edited it this week.
+		$revisions = wp_get_post_revisions( $page->ID );
+		$baseline  = end( $revisions );
+		$this->assertInstanceOf( \WP_Post::class, $baseline );
+		$wpdb->update( $wpdb->posts, [ 'post_author' => $bob ], [ 'ID' => $baseline->ID ] );
+		clean_post_cache( $baseline->ID );
+		Digest::flush_cache();
+
+		$digest  = new Digest( Digest::PERIOD_WEEK );
+		$changes = $digest->get_changes();
+
+		$this->assertCount( 1, $changes );
+		$this->assertSame( [ $ada ], $changes[0]['authors'] );
+
+		$grouped = $digest->get_grouped_changes();
+		$this->assertSame( 'Ada Editor made small changes 2 days ago', reset( $grouped )['description'] );
+
+		ob_start();
+		\RevisionsDigest\render_widget_content( $changes );
+		$widget = (string) ob_get_clean();
+
+		$this->assertStringContainsString( 'Changed by Ada Editor<', $widget );
+		$this->assertStringNotContainsString( 'Bob Baseline', $widget );
+	}
+
+	/**
+	 * The earliest revision is the "before" side of the diff even when it falls
+	 * in the period, so its author's change is not shown and is not credited.
+	 *
+	 * @group digest
+	 */
+	public function test_in_period_baseline_revision_author_is_not_credited(): void {
+		global $wpdb;
+
+		$bob = self::factory()->user->create( [ 'display_name' => 'Bob Earlier' ] );
+		$ada = self::factory()->user->create( [ 'display_name' => 'Ada Editor' ] );
+
+		wp_set_current_user( $ada );
+		$page = $this->create_page_with_revisions(
+			'Old text',
+			'New text',
+			strtotime( '-3 days' ),
+			strtotime( '-2 days' )
+		);
+
+		// Bob edited three days ago, Ada two days ago. Nothing older exists.
+		$revisions = wp_get_post_revisions( $page->ID );
+		$this->assertCount( 2, $revisions );
+		$earliest = end( $revisions );
+		$this->assertInstanceOf( \WP_Post::class, $earliest );
+		$wpdb->update( $wpdb->posts, [ 'post_author' => $bob ], [ 'ID' => $earliest->ID ] );
+		clean_post_cache( $earliest->ID );
+		Digest::flush_cache();
+
+		$changes = ( new Digest( Digest::PERIOD_WEEK ) )->get_changes();
+
+		$this->assertCount( 1, $changes );
+		$this->assertSame( [ $ada ], $changes[0]['authors'] );
+	}
+
+	/**
+	 * A change whose author cannot be resolved gets a neutral subject and no
+	 * dangling "Changed by" line.
+	 *
+	 * @group digest
+	 */
+	public function test_change_without_resolvable_author(): void {
+		global $wpdb;
+
+		$bob = self::factory()->user->create( [ 'display_name' => 'Bob Baseline' ] );
+
+		// The in-period revision is saved with no user, as cron or WP-CLI would.
+		wp_set_current_user( 0 );
+		$page = $this->create_page_with_revisions(
+			'Old text',
+			'New text',
+			strtotime( '-1 month' ),
+			strtotime( '-2 days' )
+		);
+
+		$revisions = wp_get_post_revisions( $page->ID );
+		$baseline  = end( $revisions );
+		$this->assertInstanceOf( \WP_Post::class, $baseline );
+		$wpdb->update( $wpdb->posts, [ 'post_author' => $bob ], [ 'ID' => $baseline->ID ] );
+		clean_post_cache( $baseline->ID );
+		Digest::flush_cache();
+
+		// An editor views the widget, so the edit link resolves.
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'editor' ] ) );
+
+		$digest  = new Digest( Digest::PERIOD_WEEK );
+		$changes = $digest->get_changes();
+
+		$this->assertCount( 1, $changes );
+		$this->assertSame( [ 0 ], $changes[0]['authors'] );
+
+		$grouped = $digest->get_grouped_changes();
+		$this->assertSame( 'Someone made small changes 2 days ago', reset( $grouped )['description'] );
+
+		ob_start();
+		\RevisionsDigest\render_widget_content( $changes );
+		$widget = (string) ob_get_clean();
+
+		$this->assertStringNotContainsString( 'Changed by', $widget );
+		$this->assertStringContainsString( '<summary>View changes</summary>', $widget );
+
+		$this->assertStringNotContainsString( 'Changed by', \RevisionsDigest\get_email_content( $changes ) );
+	}
+
+	/**
+	 * Grouping by user copes with an entry that has no authors.
+	 *
+	 * @group digest
+	 */
+	public function test_grouping_by_user_without_authors(): void {
+		$key = \Closure::bind(
+			function (): string {
+				return $this->get_grouping_key(
+					[
+						'post_id' => 1,
+						'authors' => [],
+					]
+				);
+			},
+			new Digest( Digest::PERIOD_WEEK, Digest::GROUP_BY_USER ),
+			Digest::class
+		);
+
+		$this->assertSame( '0', $key() );
 	}
 }

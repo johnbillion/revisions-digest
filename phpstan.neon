@@ -17,11 +17,6 @@ parameters:
 			identifier: argument.type
 			message: '#Parameter \#1 \$engine of class Text_Diff constructor expects string, list<string> given#'
 
-		# Text_Diff::getEdits() exists in WordPress's version but not in the stubs
-		-
-			identifier: method.notFound
-			message: '#Call to an undefined method Text_Diff::getEdits\(\)#'
-
 		# wp_send_json_error() is marked as @return never in WordPress stubs, causing PHPStan to flag
 		# code after conditional error returns as unreachable. This is a common WordPress AJAX pattern.
 		-
