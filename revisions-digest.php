@@ -211,6 +211,8 @@ function enqueue_dashboard_assets( string $hook_suffix ): void {
 		true
 	);
 
+	wp_set_script_translations( 'revisions-digest-widget', 'revisions-digest' );
+
 	wp_localize_script(
 		'revisions-digest-widget',
 		'revisionsDigestData',
@@ -304,6 +306,81 @@ function widget( $no_idea, array $meta_box ): void {
 }
 
 /**
+ * Get the GMT date of the latest change in a digest entry.
+ *
+ * Modified entries use the latest revision in the period. Removed entries use
+ * the post's modified date, which is when it was trashed. Added entries use the
+ * publish date, because publishing a scheduled post leaves its modified date alone.
+ *
+ * @since 1.1.0
+ *
+ * @param array<mixed> $change A change entry from the digest.
+ * @return string GMT date in MySQL format, or an empty string when unknown.
+ */
+function get_change_modified_gmt( array $change ): string {
+	$latest = $change['latest'] ?? null;
+
+	if ( ! $latest instanceof \WP_Post ) {
+		return '';
+	}
+
+	$field = Digest::get_change_date_field( $change ) . '_gmt';
+	$date  = $latest->$field;
+
+	return '0000-00-00 00:00:00' === $date ? '' : $date;
+}
+
+/**
+ * Get a human readable description of how long ago a change was made.
+ *
+ * Computed on every call rather than stored on the entry, because entries
+ * are cached and a stored relative time would go stale.
+ *
+ * @since 1.1.0
+ *
+ * @param array<mixed> $change A change entry from the digest.
+ * @return string Text such as "3 hours ago", or an empty string when unknown.
+ */
+function get_change_time_ago( array $change ): string {
+	$modified_gmt = get_change_modified_gmt( $change );
+	if ( '' === $modified_gmt ) {
+		return '';
+	}
+
+	$modified = strtotime( $modified_gmt . ' +0000' );
+	if ( false === $modified ) {
+		return '';
+	}
+
+	// A date slightly in the future (clock skew) reads as just now, not as "N ago".
+	$now = time();
+
+	/* translators: %s: human readable time difference, eg. "3 hours" */
+	return sprintf( __( '%s ago', 'revisions-digest' ), human_time_diff( min( $modified, $now ), $now ) );
+}
+
+/**
+ * Get the markup for the relative time shown next to an entry's authors.
+ *
+ * @since 1.1.0
+ *
+ * @param array<mixed> $change A change entry from the digest.
+ * @return string Escaped HTML with a leading space, or an empty string when the time is unknown.
+ */
+function get_change_time_html( array $change ): string {
+	$time_ago = get_change_time_ago( $change );
+	if ( '' === $time_ago ) {
+		return '';
+	}
+
+	return sprintf(
+		' <time class="revisions-digest-time" datetime="%1$s">%2$s</time>',
+		esc_attr( mysql_to_rfc3339( get_change_modified_gmt( $change ) ) . '+00:00' ),
+		esc_html( $time_ago )
+	);
+}
+
+/**
  * Render the widget content from changes array.
  *
  * @param array $changes Array of changes to render.
@@ -318,13 +395,28 @@ function render_widget_content( array $changes ): void {
 		foreach ( $changes as $change ) {
 			echo '<div class="activity-block">';
 
-			printf(
-				'<h3><a href="%1$s">%2$s</a> <a href="%3$s" class="revisions-digest-edit-link">%4$s</a></h3>',
-				esc_url( get_permalink( $change['post_id'] ) ),
-				esc_html( get_the_title( $change['post_id'] ) ),
-				esc_url( get_edit_post_link( $change['post_id'] ) ),
-				esc_html__( 'Edit', 'revisions-digest' )
-			);
+			// Either URL can be missing, eg. for a post deleted while its cached entry is still served.
+			$post_url = get_permalink( $change['post_id'] );
+			$edit_url = get_edit_post_link( $change['post_id'] );
+
+			echo '<h3>';
+			if ( $post_url ) {
+				printf(
+					'<a href="%1$s">%2$s</a>',
+					esc_url( $post_url ),
+					esc_html( get_the_title( $change['post_id'] ) )
+				);
+			} else {
+				echo esc_html( get_the_title( $change['post_id'] ) );
+			}
+			if ( $edit_url ) {
+				printf(
+					' <a href="%1$s" class="revisions-digest-edit-link">%2$s</a>',
+					esc_url( $edit_url ),
+					esc_html__( 'Edit', 'revisions-digest' )
+				);
+			}
+			echo '</h3>';
 
 			$authors = array_filter(
 				array_map(
@@ -361,8 +453,9 @@ function render_widget_content( array $changes ): void {
 			}
 			echo '<details class="revisions-digest-details">';
 			printf(
-				'<summary>%1$s</summary>',
-				esc_html( $changes_by )
+				'<summary>%1$s%2$s</summary>',
+				esc_html( $changes_by ),
+				get_change_time_html( $change ) // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 			);
 
 			if ( 'added' === $change_type ) {

@@ -86,6 +86,33 @@ class Test_Ordering extends TestCase {
 	}
 
 	/**
+	 * An added entry sorts by when it was published, the time it shows, even
+	 * when its modified date is older, as with a scheduled post.
+	 */
+	public function test_added_content_is_ordered_by_publication_date(): void {
+		global $wpdb;
+
+		$modified = $this->create_changed_page( 'Changed page', strtotime( '-2 days' ) );
+		$added    = $this->create_added_page( strtotime( '-1 hour' ) );
+
+		// Written days before it went live.
+		$wpdb->update(
+			$wpdb->posts,
+			[
+				'post_modified'     => date( 'Y-m-d H:i:s', strtotime( '-5 days' ) ),
+				'post_modified_gmt' => gmdate( 'Y-m-d H:i:s', strtotime( '-5 days' ) ),
+			],
+			[ 'ID' => $added ]
+		);
+		clean_post_cache( $added );
+		Digest::flush_cache();
+
+		$changes = ( new Digest() )->get_changes();
+
+		$this->assertSame( [ $added, $modified ], wp_list_pluck( $changes, 'post_id' ) );
+	}
+
+	/**
 	 * Create a page published at one time and edited (with revisions) at another.
 	 *
 	 * @param int $published_timestamp When the page was published.

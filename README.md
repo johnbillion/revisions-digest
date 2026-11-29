@@ -91,7 +91,7 @@ GET /wp-json/revisions-digest/v1/digest?period=week&group_by=post&page=1&per_pag
 | `page` | 1 or higher | `1` |
 | `per_page` | 1 to 100 | `10` |
 
-The response holds `period`, `group_by`, `count` and a `changes` array. Each change has `post_id`, `post_title`, `post_url`, `edit_url`, `authors` and the rendered diffs (`rendered`, `title_rendered`, `excerpt_rendered`). `post_title` is the rendered title, like `title.rendered` in the core REST API: it may contain HTML entities and markup, so escape it before inserting it as HTML. Totals are in the `X-WP-Total` and `X-WP-TotalPages` headers. Requests must be authenticated as a user who can edit the digest's post types.
+The response holds `period`, `group_by`, `count` and a `changes` array. Each change has `post_id`, `post_title`, `post_url`, `edit_url`, `authors`, `time_ago`, `modified_gmt` and the rendered diffs (`rendered`, `title_rendered`, `excerpt_rendered`). `time_ago` is a translated relative time for the latest change, eg. "3 hours ago", computed for each response; it is an empty string when the date is unknown. `modified_gmt` is the date of that change in GMT, without a timezone offset (eg. `2026-11-29T15:04:05`), or `null` when unknown. `post_url` and `edit_url` are `null` when there is no URL to give, eg. for a post that no longer exists. `post_title` is the rendered title, like `title.rendered` in the core REST API: it may contain HTML entities and markup, so escape it before inserting it as HTML. Totals are in the `X-WP-Total` and `X-WP-TotalPages` headers. Requests must be authenticated as a user who can edit the digest's post types.
 
 ### WP-CLI
 

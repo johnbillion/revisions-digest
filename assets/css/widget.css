@@ -118,6 +118,13 @@
 	color: #2271b1;
 }
 
+/* The second content line adds empty alt text, so the separator is not announced. */
+.revisions-digest-time::before {
+	content: "\00b7";
+	content: "\00b7" / "";
+	margin-inline-end: 4px;
+}
+
 .revisions-digest-details h4 {
 	margin: 8px 0 4px;
 	font-size: 12px;

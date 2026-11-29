@@ -371,7 +371,10 @@ class Digest {
 	}
 
 	/**
-	 * Get the GMT modified date of a change, used for ordering.
+	 * Get the GMT date of a change, used for ordering.
+	 *
+	 * The modified date, or the publication date for an added post, so the
+	 * order matches the time each entry shows.
 	 *
 	 * @since 1.1.0
 	 *
@@ -380,8 +383,9 @@ class Digest {
 	 */
 	private static function get_change_modified( array $change ): string {
 		$latest = $change['latest'] ?? null;
+		$field  = self::get_change_date_field( $change ) . '_gmt';
 
-		return $latest instanceof WP_Post ? $latest->post_modified_gmt : '';
+		return $latest instanceof WP_Post ? (string) $latest->$field : '';
 	}
 
 	/**
@@ -1037,6 +1041,22 @@ class Digest {
 	}
 
 	/**
+	 * Get the post date field that says when a change happened.
+	 *
+	 * Added entries use the publish date, because publishing a scheduled post
+	 * leaves its modified date alone. Everything else uses the modified date.
+	 * The GMT value is in the same field with a `_gmt` suffix.
+	 *
+	 * @since 1.1.0
+	 *
+	 * @param array<mixed> $change A change entry from the digest.
+	 * @return string Either 'post_date' or 'post_modified'.
+	 */
+	public static function get_change_date_field( array $change ): string {
+		return 'added' === ( $change['type'] ?? '' ) ? 'post_date' : 'post_modified';
+	}
+
+	/**
 	 * Get grouping key for a change
 	 *
 	 * @param array $change Change data.
@@ -1047,8 +1067,9 @@ class Digest {
 			case self::GROUP_BY_DATE:
 				// The site's calendar date: post_modified is stored in site time.
 				$latest = $change['latest'] ?? null;
+				$field  = self::get_change_date_field( $change );
 
-				return $latest instanceof WP_Post ? substr( $latest->post_modified, 0, 10 ) : '';
+				return $latest instanceof WP_Post ? substr( $latest->$field, 0, 10 ) : '';
 
 			case self::GROUP_BY_USER:
 				// Group by the first author that is still a user, or 0 when none is.
@@ -1212,7 +1233,8 @@ class Digest {
 		$author_ids  = (array) $change['authors'];
 		$author_list = $this->get_author_list( array_values( self::get_author_names( $author_ids ) ), $this->has_unresolved_author( $author_ids ) );
 		$latest      = $change['latest'] ?? null;
-		$time_desc   = $this->get_time_description( $latest instanceof WP_Post ? $this->get_modified_timestamp( $latest ) : null );
+		$date_field  = 'post_date' === self::get_change_date_field( $change ) ? 'date' : 'modified';
+		$time_desc   = $this->get_time_description( $latest instanceof WP_Post ? $this->get_post_timestamp( $latest, $date_field ) : null );
 		$type        = $change['type'] ?? 'modified';
 		$title       = $latest instanceof WP_Post ? $latest->post_title : '';
 
@@ -1324,15 +1346,16 @@ class Digest {
 	 *
 	 * @since 1.1.0
 	 *
-	 * @param WP_Post $post The post or revision.
+	 * @param WP_Post $post  The post or revision.
+	 * @param string  $field Either 'date' or 'modified'.
 	 * @return int|null The timestamp, or null when the post has no usable date.
 	 */
-	private function get_modified_timestamp( WP_Post $post ): ?int {
-		$datetime = get_post_datetime( $post, 'modified', 'gmt' );
+	private function get_post_timestamp( WP_Post $post, string $field = 'modified' ): ?int {
+		$datetime = get_post_datetime( $post, $field, 'gmt' );
 
 		// The GMT date can be empty, the site-time one is still set then.
 		if ( ! $datetime ) {
-			$datetime = get_post_datetime( $post, 'modified' );
+			$datetime = get_post_datetime( $post, $field );
 		}
 
 		return $datetime ? $datetime->getTimestamp() : null;

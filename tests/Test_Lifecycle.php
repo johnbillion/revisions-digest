@@ -140,8 +140,8 @@ class Test_Lifecycle extends TestCase {
 		\RevisionsDigest\render_widget_content( $changes );
 		$widget = (string) ob_get_clean();
 
-		$this->assertStringContainsString( '<summary>New content</summary>', $widget );
-		$this->assertStringContainsString( '<summary>Removed content</summary>', $widget );
+		$this->assertStringContainsString( '<summary>New content <time class="revisions-digest-time"', $widget );
+		$this->assertStringContainsString( '<summary>Removed content <time class="revisions-digest-time"', $widget );
 		$this->assertStringNotContainsString( 'View changes', $widget );
 	}
 }

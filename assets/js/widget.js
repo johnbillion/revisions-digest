@@ -7,6 +7,8 @@
 (function () {
 	'use strict';
 
+	const { __, sprintf } = wp.i18n;
+
 	const STORAGE_KEY = 'revisions_digest_period';
 	let widget = null;
 	let resultsContainer = null;
@@ -104,7 +106,11 @@
 			.catch(function (error) {
 				hideLoading();
 				showError(
-					error.message || 'An error occurred while fetching data.'
+					error.message ||
+						__(
+							'An error occurred while fetching data.',
+							'revisions-digest'
+						)
 				);
 			});
 	}
@@ -147,7 +153,14 @@
 
 		if (!response.changes || response.changes.length === 0) {
 			resultsContainer.innerHTML =
-				'<p class="revisions-digest-empty">There have been no content changes in this period.</p>';
+				'<p class="revisions-digest-empty">' +
+				escapeHtml(
+					__(
+						'There have been no content changes in this period.',
+						'revisions-digest'
+					)
+				) +
+				'</p>';
 			return;
 		}
 
@@ -156,46 +169,80 @@
 		response.changes.forEach(function (change) {
 			html += '<div class="activity-block">';
 			html += '<h3>';
-			html +=
-				'<a href="' +
-				escapeHtml(change.post_url) +
-				'">' +
-				escapeHtml(decodeEntities(change.post_title)) +
-				'</a>';
+			if (change.post_url) {
+				html +=
+					'<a href="' +
+					escapeHtml(change.post_url) +
+					'">' +
+					escapeHtml(decodeEntities(change.post_title)) +
+					'</a>';
+			} else {
+				html += escapeHtml(decodeEntities(change.post_title));
+			}
 			if (change.edit_url) {
 				html +=
 					' <a href="' +
 					escapeHtml(change.edit_url) +
-					'" class="revisions-digest-edit-link">Edit</a>';
+					'" class="revisions-digest-edit-link">' +
+					escapeHtml(__('Edit', 'revisions-digest')) +
+					'</a>';
 			}
 			html += '</h3>';
 
 			// Authors and collapsible diff
 			const authorNames = change.authors.map(function (author) {
-				return author.display_name;
+				// Names arrive entity-encoded; decode so they are not escaped twice.
+				return decodeEntities(author.display_name);
 			});
 			const summaryText =
 				authorNames.length > 0
-					? 'Changed by ' + escapeHtml(formatAuthorList(authorNames))
-					: 'View changes';
+					? escapeHtml(
+							sprintf(
+								/* translators: %s: list of author names */
+								__('Changed by %s', 'revisions-digest'),
+								formatAuthorList(authorNames)
+							)
+						)
+					: escapeHtml(__('View changes', 'revisions-digest'));
 
 			html += '<details class="revisions-digest-details">';
-			html += '<summary>' + summaryText + '</summary>';
+			html += '<summary>' + summaryText;
+			if (change.time_ago) {
+				html += ' <time class="revisions-digest-time"';
+				if (change.modified_gmt) {
+					// The REST date is GMT without an offset; add one so the value is unambiguous.
+					html +=
+						' datetime="' +
+						escapeHtml(change.modified_gmt + '+00:00') +
+						'"';
+				}
+				html += '>' + escapeHtml(change.time_ago) + '</time>';
+			}
+			html += '</summary>';
 
 			if (change.title_rendered) {
-				html += '<h4>Title</h4>';
+				html +=
+					'<h4>' +
+					escapeHtml(__('Title', 'revisions-digest')) +
+					'</h4>';
 				html +=
 					'<table class="diff">' + change.title_rendered + '</table>';
 			}
 			if (change.excerpt_rendered) {
-				html += '<h4>Excerpt</h4>';
+				html +=
+					'<h4>' +
+					escapeHtml(__('Excerpt', 'revisions-digest')) +
+					'</h4>';
 				html +=
 					'<table class="diff">' +
 					change.excerpt_rendered +
 					'</table>';
 			}
 			if (change.rendered) {
-				html += '<h4>Content</h4>';
+				html +=
+					'<h4>' +
+					escapeHtml(__('Content', 'revisions-digest')) +
+					'</h4>';
 				html += '<table class="diff">' + change.rendered + '</table>';
 			}
 
@@ -220,10 +267,25 @@
 			return names[0];
 		}
 		if (names.length === 2) {
-			return names[0] + ' and ' + names[1];
+			return sprintf(
+				/* translators: 1: first author name, 2: second author name */
+				__('%1$s and %2$s', 'revisions-digest'),
+				names[0],
+				names[1]
+			);
 		}
-		return (
-			names.slice(0, -1).join(', ') + ', and ' + names[names.length - 1]
+		return sprintf(
+			/* translators: 1: comma-separated list of author names, 2: last author name */
+			__('%1$s, and %2$s', 'revisions-digest'),
+			names.slice(0, -1).reduce(function (list, name) {
+				return sprintf(
+					/* translators: 1: author names so far, 2: next author name */
+					__('%1$s, %2$s', 'revisions-digest'),
+					list,
+					name
+				);
+			}),
+			names[names.length - 1]
 		);
 	}
 

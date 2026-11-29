@@ -874,7 +874,7 @@ class Test_Digest_Class extends TestCase {
 		\RevisionsDigest\render_widget_content( $changes );
 		$widget = (string) ob_get_clean();
 
-		$this->assertStringContainsString( 'Changed by Ada Editor<', $widget );
+		$this->assertStringContainsString( '<summary>Changed by Ada Editor <time ', $widget );
 		$this->assertStringNotContainsString( 'Bob Baseline', $widget );
 	}
 
@@ -1016,7 +1016,7 @@ class Test_Digest_Class extends TestCase {
 		$widget = (string) ob_get_clean();
 
 		$this->assertStringNotContainsString( 'Changed by', $widget );
-		$this->assertStringContainsString( '<summary>View changes</summary>', $widget );
+		$this->assertStringContainsString( '<summary>View changes <time ', $widget );
 
 		$this->assertStringNotContainsString( 'Changed by', \RevisionsDigest\get_email_content( $changes ) );
 	}
