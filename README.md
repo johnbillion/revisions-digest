@@ -61,6 +61,8 @@ Custom code that shows a digest to a user should pass it through `Digest::filter
 
 The **Recent Changes** widget lists each changed post with a link to view it and a link to edit it. Edited entries show how many lines were added and removed, eg. "3 lines added 1 line removed", so the size of a change is visible before you expand the entry to see the diff. A side with no lines is left out, and new or removed content shows no counts. The **Today**, **This Week** and **This Month** buttons switch the period without reloading the page.
 
+The widget shows the 20 most recent changes. When there are more, a note at the bottom says how many are not shown, eg. "Up to 12 more changes are not shown." Change the limit with the `revisions_digest_widget_limit` filter, up to 100 (`-1` also means 100). This limit only applies to the widget: emails, the RSS feed, the REST API, WP-CLI and webhooks are not cut to 20. Every channel is still subject to the per-query limit described in [How a digest is built](#how-a-digest-is-built).
+
 ### Email
 
 The widget includes an **Email Subscriptions** form. Pick daily, weekly or monthly, and the digest is emailed on that schedule. Each subscription can be edited, deleted or sent immediately with **Send Test**.
@@ -91,7 +93,7 @@ GET /wp-json/revisions-digest/v1/digest?period=week&group_by=post&page=1&per_pag
 | `page` | 1 or higher | `1` |
 | `per_page` | 1 to 100 | `10` |
 
-The response holds `period`, `group_by`, `count` and a `changes` array. Each change has `post_id`, `post_title`, `post_url`, `edit_url`, `authors`, `time_ago`, `modified_gmt`, the rendered diffs (`rendered`, `title_rendered`, `excerpt_rendered`) and the line counts (`lines_added`, `lines_removed`). The line counts cover the content, title and excerpt diffs together, skip blank lines, and are `0` for new and removed content. `time_ago` is a translated relative time for the latest change, eg. "3 hours ago", computed for each response; it is an empty string when the date is unknown. `modified_gmt` is the date of that change in GMT, without a timezone offset (eg. `2026-11-29T15:04:05`), or `null` when unknown. `post_url` and `edit_url` are `null` when there is no URL to give, eg. for a post that no longer exists. `post_title` is the rendered title, like `title.rendered` in the core REST API: it may contain HTML entities and markup, so escape it before inserting it as HTML. Totals are in the `X-WP-Total` and `X-WP-TotalPages` headers. Requests must be authenticated as a user who can edit the digest's post types.
+The response holds `period`, `group_by`, `count`, `total`, `omitted` and a `changes` array. `count` is the number of changes in this page of results and `total` the number across all pages. `omitted` is an upper bound on the changes left out of the digest because a query reached the `revisions_digest_max_posts` limit (see [How a digest is built](#how-a-digest-is-built)); it is counted for the whole site, not just the posts the requester can edit. Each change has `post_id`, `post_title`, `post_url`, `edit_url`, `authors`, `time_ago`, `modified_gmt`, the rendered diffs (`rendered`, `title_rendered`, `excerpt_rendered`) and the line counts (`lines_added`, `lines_removed`). The line counts cover the content, title and excerpt diffs together, skip blank lines, and are `0` for new and removed content. `time_ago` is a translated relative time for the latest change, eg. "3 hours ago", computed for each response; it is an empty string when the date is unknown. `modified_gmt` is the date of that change in GMT, without a timezone offset (eg. `2026-11-29T15:04:05`), or `null` when unknown. `post_url` and `edit_url` are `null` when there is no URL to give, eg. for a post that no longer exists. `post_title` is the rendered title, like `title.rendered` in the core REST API: it may contain HTML entities and markup, so escape it before inserting it as HTML. Totals are in the `X-WP-Total` and `X-WP-TotalPages` headers. Requests must be authenticated as a user who can edit the digest's post types.
 
 ### WP-CLI
 
@@ -181,6 +183,16 @@ flowchart TD
 
 The revision from just before the period is the baseline, so the diff shows everything that changed during the period and nothing older. The baseline never reaches back past the revision that was current when the post became public, and autosaves are ignored. The plugin records that moment when a post is published or has its password removed. For a post with nothing recorded, such as one published before the plugin was activated, the publish date is used instead. A post needs at least two revisions in that window to appear as an edit.
 
+Each of the three queries (edited, published and trashed posts) returns at most 100 posts, newest first. Posts past that limit are left out of every channel. The widget, emails and WP-CLI say "Up to N more changes are not shown." and the REST API returns the count as `omitted`; the RSS feed and webhook payload are cut off without a note. A post that is both published and edited in the period is counted once. The count is still an upper bound, because not every matching post has a change to show.
+
+Raise or lower the limit with the `revisions_digest_max_posts` filter; `-1` means the ceiling. Each extra post costs a revisions query and a diff when the digest is built, so the limit is capped at 500 posts per query. Change the cap with the `revisions_digest_max_posts_ceiling` filter.
+
+```php
+add_filter( 'revisions_digest_max_posts', function () {
+	return 250;
+} );
+```
+
 Digests are cached in a transient for an hour. The cache is cleared whenever a post is saved or deleted, and `wp revisions-digest flush-cache` clears it by hand.
 
 ## PHP API
@@ -225,6 +237,9 @@ $changes = \RevisionsDigest\get_digest_with_descriptions( Digest::PERIOD_WEEK, D
 | --- | --- |
 | `revisions_digest_post_types` | Change the post types included in the digest. |
 | `revisions_digest_watch` | Change the watch list (`post_ids` and `term_ids`). |
+| `revisions_digest_max_posts` | Change how many posts each digest query returns (edited, published and trashed are queried separately). Default `100`, at most the ceiling below. `-1` uses the ceiling. |
+| `revisions_digest_max_posts_ceiling` | Change the most posts each digest query may return, whatever `revisions_digest_max_posts` says. Default `500`. |
+| `revisions_digest_widget_limit` | Change how many changes the dashboard widget shows, from 1 to 100. Default `20`. Other channels are not affected. |
 | `revisions_digest_cache_ttl` | Change how long a digest is cached, in seconds. Return `0` to turn caching off. |
 | `revisions_digest_webhook_payload` | Change the JSON body sent to webhooks. |
 | `revisions_digest_pre_resolve_webhook_host` | Short-circuit the plugin's own DNS lookup when checking a webhook host. Core's URL validation still does its own lookup; if that fails for a host this filter resolved to a public address, the URL is kept as unresolved. Mostly useful in tests. |

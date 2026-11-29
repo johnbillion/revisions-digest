@@ -96,7 +96,9 @@
 
 		wp.apiFetch({
 			path:
-				'revisions-digest/v1/digest?period=' +
+				'revisions-digest/v1/digest?per_page=' +
+				getWidgetLimit() +
+				'&period=' +
 				encodeURIComponent(period),
 		})
 			.then(function (response) {
@@ -160,7 +162,8 @@
 						'revisions-digest'
 					)
 				) +
-				'</p>';
+				'</p>' +
+				renderOmittedNotice(countNotShown(response));
 			return;
 		}
 
@@ -307,7 +310,65 @@
 			html += '</div>';
 		});
 
+		html += renderOmittedNotice(countNotShown(response));
+
 		resultsContainer.innerHTML = html;
+	}
+
+	/**
+	 * Get the maximum number of changes the widget shows.
+	 *
+	 * @return {number} The limit set by the server, or 20 without one. Never
+	 *                  more than 100, the most the REST endpoint returns.
+	 */
+	function getWidgetLimit() {
+		const data = window.revisionsDigestData || {};
+		const limit = parseInt(data.widgetLimit, 10);
+
+		return limit > 0 ? Math.min(limit, 100) : 20;
+	}
+
+	/**
+	 * Count the changes that are not shown: those past the widget limit,
+	 * plus those the digest left out.
+	 *
+	 * @param {Object} response API response.
+	 * @return {number} Number of changes not shown.
+	 */
+	function countNotShown(response) {
+		const shown = response.changes ? response.changes.length : 0;
+		const total = parseInt(response.total, 10) || 0;
+		const omitted = parseInt(response.omitted, 10) || 0;
+
+		return Math.max(0, total - shown) + omitted;
+	}
+
+	/**
+	 * Render the notice shown when the digest leaves changes out.
+	 *
+	 * @param {number} omitted Number of changes not shown.
+	 * @return {string} Notice HTML, or an empty string when nothing was left out.
+	 */
+	function renderOmittedNotice(omitted) {
+		const count = parseInt(omitted, 10);
+		if (!count || count < 1) {
+			return '';
+		}
+
+		const text = sprintf(
+			/* translators: %s: number of changes */
+			_n(
+				'Up to %s more change is not shown.',
+				'Up to %s more changes are not shown.',
+				count,
+				'revisions-digest'
+			),
+			formatNumber(count)
+		);
+
+		return (
+			'<p class="revisions-digest-omitted">' + escapeHtml(text) + '</p>'
+		);
 	}
 
 	/**

@@ -258,8 +258,16 @@ class Test_Ordering extends TestCase {
 	}
 
 	public function test_query_limit_keeps_newest_post_ids_when_modified_dates_tie(): void {
-		// More pages changed in the same second than a single query page returns.
-		$per_page  = (int) get_option( 'posts_per_page' );
+		// More pages changed in the same second than a digest query returns.
+		$per_page = 10;
+		add_filter(
+			'revisions_digest_max_posts',
+			static function () use ( $per_page ): int {
+				return $per_page;
+			}
+		);
+		Digest::flush_cache();
+
 		$timestamp = strtotime( '-1 hour' );
 		$ids       = [];
 		for ( $i = 0; $i < $per_page + 3; $i++ ) {

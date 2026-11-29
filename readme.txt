@@ -60,6 +60,10 @@ Pages only, by default. Choose other post types under Settings > Reading > Revis
 
 Digests are cached for up to an hour and refreshed when content is saved, so check the selected period first. An edit also needs revisions to compare: if revisions are disabled, or limited to a single revision with `WP_POST_REVISIONS`, there is nothing to build a diff from.
 
+= The widget says some changes are not shown. Where are they? =
+
+The widget lists the 20 most recent changes, and each digest looks at up to 100 recently changed posts of each kind (edited, published, trashed). The rest are counted in the note. Emails, the RSS feed, the REST API, WP-CLI and webhooks are not limited to 20, but they all share the limit of 100 posts of each kind. The RSS feed and webhooks leave the extra posts out without a note. Developers can change both limits with the `revisions_digest_widget_limit` and `revisions_digest_max_posts` filters.
+
 = Who can see the digest? =
 
 The dashboard widget, email subscriptions, RSS feed and REST API need a user who can edit one of the post types in the digest, eg. pages when the digest covers pages. Each user then only sees changes to posts they are allowed to edit. Developers can change the required capabilities with the `revisions_digest_view_capability` filter.
@@ -96,6 +100,9 @@ Only to the webhook URLs you add yourself, and to the email addresses that subsc
 = 1.1.0 =
 
 * Show the number of lines added and removed for each edited entry in the dashboard widget, and add `lines_added` and `lines_removed` to the REST API response.
+* Digests are no longer cut off at the site's posts per page setting. Each query returns up to 100 posts, the newest first, and the widget and emails say when changes are not shown. Change the limit with the `revisions_digest_max_posts` filter, up to 500 by default.
+* The dashboard widget shows the 20 most recent changes. Change it with the `revisions_digest_widget_limit` filter.
+* The REST API response includes `total` and `omitted` counts.
 
 = 1.0.0 =
 

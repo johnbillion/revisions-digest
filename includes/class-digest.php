@@ -118,6 +118,26 @@ class Digest {
 	private $custom_timeframe = null;
 
 	/**
+	 * Number of changed posts left out because a query reached its limit.
+	 *
+	 * Null until the changes have been computed or read from the cache.
+	 *
+	 * @since 1.1.0
+	 *
+	 * @var int|null
+	 */
+	private $omitted_count = null;
+
+	/**
+	 * The IDs each digest query returned and how many posts it matched, by query.
+	 *
+	 * @since 1.1.0
+	 *
+	 * @var array<string, array{ids: int[], found: int}>
+	 */
+	private $query_results = [];
+
+	/**
 	 * Constructor
 	 *
 	 * @param string   $period    Time period (day, week, month). Unknown values fall back to week.
@@ -180,6 +200,10 @@ class Digest {
 		if ( $ttl > 0 ) {
 			$cached = get_transient( $cache_key );
 			if ( is_array( $cached ) ) {
+				// Digests cached before 1.1.0 have no count stored with them.
+				$omitted             = get_transient( $cache_key . '_omitted' );
+				$this->omitted_count = is_numeric( $omitted ) ? max( 0, (int) $omitted ) : 0;
+
 				return $cached;
 			}
 		}
@@ -187,10 +211,173 @@ class Digest {
 		$changes = $this->compute_changes();
 
 		if ( $ttl > 0 ) {
+			set_transient( $cache_key . '_omitted', (int) $this->omitted_count, $ttl );
 			set_transient( $cache_key, $changes, $ttl );
 		}
 
 		return $changes;
+	}
+
+	/**
+	 * Get the number of changed posts left out of the digest.
+	 *
+	 * Each digest query returns at most {@see Digest::get_max_posts()} posts.
+	 * This is how many more posts matched across those queries, counted for
+	 * the whole site. It is an upper bound on the changes left out: a post
+	 * can match more than one query, and not every matching post has a
+	 * change to show.
+	 *
+	 * @since 1.1.0
+	 *
+	 * @return int Number of posts left out, or 0 when nothing was truncated.
+	 */
+	public function get_omitted_count(): int {
+		if ( null === $this->omitted_count ) {
+			$this->get_changes();
+		}
+
+		return (int) $this->omitted_count;
+	}
+
+	/**
+	 * Get the maximum number of posts each digest query returns.
+	 *
+	 * @since 1.1.0
+	 *
+	 * @return int Maximum number of posts, between 1 and the ceiling.
+	 */
+	private function get_max_posts(): int {
+		$ceiling = self::get_max_posts_ceiling();
+
+		/**
+		 * Filters the maximum number of posts each digest query returns.
+		 *
+		 * The limit applies separately to edited, added and removed posts.
+		 * Posts past the limit are left out of the digest and counted by
+		 * {@see Digest::get_omitted_count()}. Return -1 to use the ceiling
+		 * set by the `revisions_digest_max_posts_ceiling` filter.
+		 *
+		 * @since 1.1.0
+		 *
+		 * @param int $max_posts Maximum number of posts per query. Default 100.
+		 */
+		$max_posts = apply_filters( 'revisions_digest_max_posts', 100 );
+		$max_posts = is_numeric( $max_posts ) ? (int) $max_posts : 100;
+
+		if ( -1 === $max_posts ) {
+			return $ceiling;
+		}
+
+		return min( $ceiling, max( 1, $max_posts ) );
+	}
+
+	/**
+	 * Get the most posts a digest query may return, whatever the limit is set to.
+	 *
+	 * Every post in the digest costs a revisions query and a diff, so this
+	 * keeps a filter from making a digest unbounded.
+	 *
+	 * @since 1.1.0
+	 *
+	 * @return int Maximum number of posts per query, at least 1.
+	 */
+	public static function get_max_posts_ceiling(): int {
+		/**
+		 * Filters the most posts each digest query may return.
+		 *
+		 * The `revisions_digest_max_posts` limit is capped at this value, and
+		 * a limit of -1 uses it.
+		 *
+		 * @since 1.1.0
+		 *
+		 * @param int $ceiling Maximum number of posts per query. Default 500.
+		 */
+		$ceiling = apply_filters( 'revisions_digest_max_posts_ceiling', 500 );
+
+		return max( 1, is_numeric( $ceiling ) ? (int) $ceiling : 500 );
+	}
+
+	/**
+	 * Run a digest query and record what it returned and how many posts it matched.
+	 *
+	 * @since 1.1.0
+	 *
+	 * @param string               $name Name the results are recorded under.
+	 * @param array<string, mixed> $args WP_Query arguments.
+	 * @return int[] The IDs of the posts found, filtered to the watch list.
+	 */
+	private function query_post_ids( string $name, array $args ): array {
+		$args['fields']         = 'ids';
+		$args['posts_per_page'] = $this->get_max_posts();
+
+		$query = new WP_Query( array_merge( $args, $this->get_watch_query_args() ) );
+		$ids   = array_values( array_filter( $query->posts, 'is_int' ) );
+
+		$this->query_results[ $name ] = [
+			'ids'   => $ids,
+			'found' => (int) $query->found_posts,
+		];
+
+		return $this->apply_watch_filter( $ids );
+	}
+
+	/**
+	 * Count the posts the digest queries matched but did not return.
+	 *
+	 * A post published in the period is usually also modified in it, so it
+	 * matches both the edited and the added query. Those two are counted
+	 * together, each post once, with one more query that only runs when
+	 * either of them reached the limit.
+	 *
+	 * @since 1.1.0
+	 *
+	 * @param int $timeframe The Unix timestamp the digest starts at.
+	 * @return int Number of posts left out.
+	 */
+	private function count_omitted( int $timeframe ): int {
+		$empty   = [
+			'ids'   => [],
+			'found' => 0,
+		];
+		$updated = $this->query_results['updated'] ?? $empty;
+		$added   = $this->query_results['added'] ?? $empty;
+		$removed = $this->query_results['removed'] ?? $empty;
+
+		// Trashed posts cannot match the other two queries.
+		$omitted = max( 0, $removed['found'] - count( $removed['ids'] ) );
+
+		if ( $updated['found'] <= count( $updated['ids'] ) && $added['found'] <= count( $added['ids'] ) ) {
+			return $omitted;
+		}
+
+		$after = gmdate( 'Y-m-d H:i:s', $timeframe );
+		$query = new WP_Query(
+			array_merge(
+				[
+					'fields'         => 'ids',
+					'posts_per_page' => 1,
+					'post_type'      => self::get_post_types(),
+					'post_status'    => 'publish',
+					'has_password'   => false,
+					'date_query'     => [
+						'relation' => 'OR',
+						[
+							'after'  => $after,
+							'column' => 'post_modified_gmt',
+						],
+						[
+							'after'  => $after,
+							'column' => 'post_date_gmt',
+						],
+					],
+				],
+				$this->get_watch_query_args()
+			)
+		);
+
+		$returned = count( array_unique( array_merge( $updated['ids'], $added['ids'] ) ) );
+
+		return $omitted + max( 0, (int) $query->found_posts - $returned );
 	}
 
 	/**
@@ -208,6 +395,7 @@ class Digest {
 			'p'  => $this->period,
 			'g'  => $this->group_by,
 			't'  => $this->custom_timeframe,
+			'm'  => $this->get_max_posts(),
 			'pt' => self::get_post_types(),
 			'w'  => $this->get_watch_config(),
 		];
@@ -288,6 +476,8 @@ class Digest {
 	 * @return array[] See {@see Digest::get_changes()} for the shape.
 	 */
 	private function compute_changes(): array {
+		$this->query_results = [];
+
 		$timeframe = $this->get_timeframe();
 		$modified  = $this->get_updated_posts( $timeframe );
 		$changes   = [];
@@ -372,6 +562,8 @@ class Digest {
 				return 0 !== $by_date ? $by_date : $b['post_id'] <=> $a['post_id'];
 			}
 		);
+
+		$this->omitted_count = $this->count_omitted( $timeframe );
 
 		return $this->group_changes( $changes );
 	}
@@ -485,10 +677,10 @@ class Digest {
 	 * @return int[] Array of post IDs.
 	 */
 	private function get_updated_posts( int $timeframe ): array {
-		// Fetch IDs of all posts that have been modified within the time period.
-		$modified = new WP_Query(
+		// Fetch IDs of the posts most recently modified within the time period.
+		return $this->query_post_ids(
+			'updated',
 			[
-				'fields'       => 'ids',
 				'post_type'    => self::get_post_types(),
 				'post_status'  => 'publish',
 				'has_password' => false,
@@ -502,8 +694,6 @@ class Digest {
 				],
 			]
 		);
-
-		return $this->apply_watch_filter( $modified->posts );
 	}
 
 	/**
@@ -513,20 +703,22 @@ class Digest {
 	 * @return int[] Array of post IDs.
 	 */
 	private function get_added_posts( int $timeframe ): array {
-		$added = new WP_Query(
+		return $this->query_post_ids(
+			'added',
 			[
-				'fields'       => 'ids',
 				'post_type'    => self::get_post_types(),
 				'post_status'  => 'publish',
 				'has_password' => false,
+				'orderby'      => [
+					'date' => 'DESC',
+					'ID'   => 'DESC',
+				],
 				'date_query'   => [
 					'after'  => gmdate( 'Y-m-d H:i:s', $timeframe ),
 					'column' => 'post_date_gmt',
 				],
 			]
 		);
-
-		return $this->apply_watch_filter( $added->posts );
 	}
 
 	/**
@@ -539,9 +731,9 @@ class Digest {
 	 * @return int[] Array of post IDs.
 	 */
 	private function get_removed_posts( int $timeframe ): array {
-		$removed = new WP_Query(
+		return $this->query_post_ids(
+			'removed',
 			[
-				'fields'       => 'ids',
 				'post_type'    => self::get_post_types(),
 				'post_status'  => 'trash',
 				'has_password' => false,
@@ -557,8 +749,6 @@ class Digest {
 				],
 			]
 		);
-
-		return $this->apply_watch_filter( $removed->posts );
 	}
 
 	/**
@@ -622,6 +812,64 @@ class Digest {
 				}
 			)
 		);
+	}
+
+	/**
+	 * Get the query arguments that limit a digest query to the watch list.
+	 *
+	 * Applying the watch list in the query, not only afterwards, means the
+	 * query limit and the omitted count are about watched content.
+	 *
+	 * @since 1.1.0
+	 *
+	 * @return array<string, mixed> WP_Query arguments, empty when nothing is watched.
+	 */
+	private function get_watch_query_args(): array {
+		$watch = $this->get_watch_config();
+
+		if ( empty( $watch['post_ids'] ) && empty( $watch['term_ids'] ) ) {
+			return [];
+		}
+
+		// Group the watched terms by taxonomy, skipping any that no longer exist.
+		$terms = [];
+		foreach ( $watch['term_ids'] as $term_id ) {
+			$term = get_term( $term_id );
+			if ( $term instanceof \WP_Term ) {
+				$terms[ $term->taxonomy ][] = $term->term_id;
+			}
+		}
+
+		if ( empty( $watch['post_ids'] ) ) {
+			if ( empty( $terms ) ) {
+				// Only missing terms are watched, so nothing can match.
+				return [ 'post__in' => [ 0 ] ];
+			}
+
+			$tax_query = [ 'relation' => 'OR' ];
+			foreach ( $terms as $taxonomy => $term_ids ) {
+				$tax_query[] = [
+					'taxonomy'         => $taxonomy,
+					'field'            => 'term_id',
+					'terms'            => $term_ids,
+					'include_children' => false,
+				];
+			}
+
+			return [ 'tax_query' => $tax_query ]; // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_tax_query
+		}
+
+		// WP_Query cannot match "one of these posts OR in one of these terms",
+		// so resolve the watched terms to post IDs and match on IDs alone.
+		$post_ids = $watch['post_ids'];
+		foreach ( $terms as $taxonomy => $term_ids ) {
+			$in_terms = get_objects_in_term( $term_ids, $taxonomy );
+			if ( is_array( $in_terms ) ) {
+				$post_ids = array_merge( $post_ids, array_map( 'intval', $in_terms ) );
+			}
+		}
+
+		return [ 'post__in' => array_values( array_unique( $post_ids ) ) ];
 	}
 
 	/**

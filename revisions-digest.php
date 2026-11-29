@@ -217,9 +217,10 @@ function enqueue_dashboard_assets( string $hook_suffix ): void {
 		'revisions-digest-widget',
 		'revisionsDigestData',
 		[
-			'restUrl' => rest_url( 'revisions-digest/v1/digest' ),
-			'nonce'   => wp_create_nonce( 'wp_rest' ),
-			'periods' => [
+			'restUrl'     => rest_url( 'revisions-digest/v1/digest' ),
+			'nonce'       => wp_create_nonce( 'wp_rest' ),
+			'widgetLimit' => get_widget_limit(),
+			'periods'     => [
 				Digest::PERIOD_DAY   => __( 'Today', 'revisions-digest' ),
 				Digest::PERIOD_WEEK  => __( 'This Week', 'revisions-digest' ),
 				Digest::PERIOD_MONTH => __( 'This Month', 'revisions-digest' ),
@@ -339,7 +340,14 @@ function widget( $no_idea, array $meta_box ): void {
 		<div class="revisions-digest-error" style="display: none;"></div>
 
 		<div class="revisions-digest-results">
-			<?php render_widget_content( Digest::filter_for_user( get_digest_changes() ) ); ?>
+			<?php
+			$digest  = new Digest( get_configured_period() );
+			$changes = Digest::filter_for_user( $digest->get_changes() );
+			$shown   = array_slice( $changes, 0, get_widget_limit() );
+
+			// Everything not shown: entries past the widget limit, plus what the digest left out.
+			render_widget_content( $shown, count( $changes ) - count( $shown ) + $digest->get_omitted_count() );
+			?>
 		</div>
 	</div>
 	<?php
@@ -421,12 +429,75 @@ function get_change_time_html( array $change ): string {
 }
 
 /**
+ * Get the maximum number of changes the dashboard widget shows.
+ *
+ * Never more than 100, the most one REST request returns, so the widget
+ * shows the same entries before and after it reloads them.
+ *
+ * @since 1.1.0
+ *
+ * @return int Maximum number of changes, from 1 to 100.
+ */
+function get_widget_limit(): int {
+	/**
+	 * Filters the maximum number of changes the dashboard widget shows.
+	 *
+	 * The newest changes are shown. The email and WP-CLI output are not
+	 * affected, they list everything in the digest. Values above 100 are
+	 * lowered to 100, and -1 means 100.
+	 *
+	 * @since 1.1.0
+	 *
+	 * @param int $limit Maximum number of changes. Default 20.
+	 */
+	$limit = apply_filters( 'revisions_digest_widget_limit', 20 );
+	$limit = is_numeric( $limit ) ? (int) $limit : 20;
+
+	if ( -1 === $limit ) {
+		return 100;
+	}
+
+	return min( 100, max( 1, $limit ) );
+}
+
+/**
+ * Get the notice shown when a digest leaves changes out.
+ *
+ * The count is site-wide and an upper bound, so the wording stays true when
+ * the viewer sees only some of the digest.
+ *
+ * @since 1.1.0
+ *
+ * @param int $omitted Number of changes not shown.
+ * @return string The notice, or an empty string when nothing was left out.
+ */
+function get_omitted_changes_notice( int $omitted ): string {
+	if ( $omitted < 1 ) {
+		return '';
+	}
+
+	return sprintf(
+		/* translators: %s: number of changes */
+		_n(
+			'Up to %s more change is not shown.',
+			'Up to %s more changes are not shown.',
+			$omitted,
+			'revisions-digest'
+		),
+		number_format_i18n( $omitted )
+	);
+}
+
+/**
  * Render the widget content from changes array.
  *
+ * @since 1.1.0 Added the `$omitted` parameter.
+ *
  * @param array $changes Array of changes to render.
+ * @param int   $omitted Optional. Number of changes not shown. Default 0.
  * @return void
  */
-function render_widget_content( array $changes ): void {
+function render_widget_content( array $changes, int $omitted = 0 ): void {
 	if ( empty( $changes ) ) {
 		echo '<p class="revisions-digest-empty">';
 		esc_html_e( 'There have been no content changes in this period.', 'revisions-digest' );
@@ -569,6 +640,10 @@ function render_widget_content( array $changes ): void {
 			echo '</details>';
 			echo '</div>';
 		}
+	}
+
+	if ( $omitted > 0 ) {
+		echo '<p class="revisions-digest-omitted">' . esc_html( get_omitted_changes_notice( $omitted ) ) . '</p>';
 	}
 
 	// Email subscription section.
@@ -2080,21 +2155,27 @@ function get_digest_changes_for_timeframe( string $timeframe ): array {
  * Get digest changes made since a timestamp.
  *
  * @since 1.0.0
+ * @since 1.1.0 Added the `$omitted` parameter.
  *
  * @param int  $timestamp The Unix timestamp the digest starts at.
  * @param bool $use_cache Optional. Whether to read and write the digest cache. Default true.
+ * @param int  $omitted   Optional. Set to the number of changes left out of the digest,
+ *                        from Digest::get_omitted_count(). Passed by reference.
  * @return array<int|string, mixed> Array of changes.
  */
-function get_digest_changes_since( int $timestamp, bool $use_cache = true ): array {
+function get_digest_changes_since( int $timestamp, bool $use_cache = true, int &$omitted = 0 ): array {
 	$digest = new Digest( Digest::PERIOD_WEEK, Digest::GROUP_BY_POST, $timestamp );
 
-	if ( $use_cache ) {
-		return $digest->get_changes();
+	if ( ! $use_cache ) {
+		add_filter( 'revisions_digest_cache_ttl', '__return_zero', PHP_INT_MAX );
 	}
 
-	add_filter( 'revisions_digest_cache_ttl', '__return_zero', PHP_INT_MAX );
 	$changes = $digest->get_changes();
-	remove_filter( 'revisions_digest_cache_ttl', '__return_zero', PHP_INT_MAX );
+	$omitted = $digest->get_omitted_count();
+
+	if ( ! $use_cache ) {
+		remove_filter( 'revisions_digest_cache_ttl', '__return_zero', PHP_INT_MAX );
+	}
 
 	return $changes;
 }
@@ -2106,14 +2187,17 @@ function get_digest_changes_since( int $timestamp, bool $use_cache = true ): arr
  * email never shows more than its owner sees in the dashboard widget.
  *
  * @since 1.0.0
+ * @since 1.1.0 Added the `$omitted` parameter.
  *
  * @param array<mixed> $subscription The subscription data.
  * @param int          $timestamp    The Unix timestamp the digest starts at.
  * @param bool         $use_cache    Optional. Whether to read and write the digest cache. Default true.
+ * @param int          $omitted      Optional. Set to the number of changes left out of the digest.
+ *                                   The count is site-wide, not narrowed to the owner. Passed by reference.
  * @return array<int|string, mixed> Array of changes.
  */
-function get_subscription_changes( array $subscription, int $timestamp, bool $use_cache = true ): array {
-	return Digest::filter_for_user( get_digest_changes_since( $timestamp, $use_cache ), get_subscription_owner_id( $subscription ) );
+function get_subscription_changes( array $subscription, int $timestamp, bool $use_cache = true, int &$omitted = 0 ): array {
+	return Digest::filter_for_user( get_digest_changes_since( $timestamp, $use_cache, $omitted ), get_subscription_owner_id( $subscription ) );
 }
 
 /**
@@ -2201,11 +2285,14 @@ function get_email_subject( int $changes_count ): string {
 /**
  * Generate HTML email content.
  *
+ * @since 1.1.0 Added the `$omitted` parameter.
+ *
  * @param array  $changes         The array of changes.
  * @param string $unsubscribe_url Optional unsubscribe URL.
+ * @param int    $omitted         Optional. Number of changes left out of the digest. Default 0.
  * @return string The HTML email content.
  */
-function get_email_content( array $changes, string $unsubscribe_url = '' ): string {
+function get_email_content( array $changes, string $unsubscribe_url = '', int $omitted = 0 ): string {
 	$site_name = get_bloginfo( 'name' );
 	$site_url  = home_url();
 
@@ -2369,6 +2456,10 @@ function get_email_content( array $changes, string $unsubscribe_url = '' ): stri
 		<?php endforeach; ?>
 	<?php endif; ?>
 
+	<?php if ( $omitted > 0 ) : ?>
+		<p><?php echo esc_html( get_omitted_changes_notice( $omitted ) ); ?></p>
+	<?php endif; ?>
+
 	<div class="footer">
 		<p>
 			<?php
@@ -2408,10 +2499,11 @@ function send_digest_email( string $subscription_id ): bool {
 	 * window never recurs, so the digest is not cached.
 	 */
 	$now         = time();
-	$changes     = get_subscription_changes( $subscription, get_subscription_window_start( $subscription ), false );
+	$omitted     = 0;
+	$changes     = get_subscription_changes( $subscription, get_subscription_window_start( $subscription ), false, $omitted );
 	$subject     = get_email_subject( count( $changes ) );
 	$unsubscribe = get_unsubscribe_url( $subscription_id );
-	$content     = get_email_content( $changes, $unsubscribe );
+	$content     = get_email_content( $changes, $unsubscribe, $omitted );
 
 	$headers = [
 		'Content-Type: text/html; charset=UTF-8',
@@ -2841,10 +2933,11 @@ add_action(
 		}
 
 		// Send the email without updating last_sent so scheduled digests are not affected.
-		$changes   = get_subscription_changes( $subscription, get_test_email_window_start( $subscription['frequency'] ) );
+		$omitted   = 0;
+		$changes   = get_subscription_changes( $subscription, get_test_email_window_start( $subscription['frequency'] ), true, $omitted );
 		$subject   = get_email_subject( count( $changes ) );
 		$unsub_url = get_unsubscribe_url( $id );
-		$content   = get_email_content( $changes, $unsub_url );
+		$content   = get_email_content( $changes, $unsub_url, $omitted );
 		$headers   = [ 'Content-Type: text/html; charset=UTF-8' ];
 
 		$sent = wp_mail( get_subscription_recipient( $subscription ), $subject, $content, $headers );

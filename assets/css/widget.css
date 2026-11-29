@@ -60,6 +60,12 @@
 	padding: 8px 0;
 }
 
+/* Notice shown when the digest leaves changes out */
+.revisions-digest-omitted {
+	color: #646970;
+	padding: 8px 0;
+}
+
 /* Activity blocks */
 .revisions-digest-widget .activity-block {
 	padding-bottom: 16px;
