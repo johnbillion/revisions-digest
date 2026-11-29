@@ -63,6 +63,10 @@ require_once __DIR__ . '/includes/subscription-scope.php';
 // Include the REST controller class.
 require_once __DIR__ . '/includes/class-rest-controller.php';
 
+// Include and hook the per-user reviewed state.
+require_once __DIR__ . '/includes/class-reviewed.php';
+Reviewed::init();
+
 // Include and register the full-page digest screen.
 require_once __DIR__ . '/includes/class-digest-screen.php';
 
@@ -233,7 +237,7 @@ function enqueue_dashboard_assets( string $hook_suffix ): void {
 	wp_enqueue_script(
 		'revisions-digest-widget',
 		$plugin_url . 'assets/js/widget.js',
-		[ 'wp-api-fetch', 'wp-i18n' ],
+		[ 'wp-a11y', 'wp-api-fetch', 'wp-i18n' ],
 		VERSION,
 		true
 	);
@@ -345,6 +349,12 @@ function get_change_revision_url( array $change ): string {
  * @return void
  */
 function widget( $no_idea, array $meta_box ): void {
+	$digest  = new Digest( get_configured_period() );
+	$changes = Digest::filter_for_user( $digest->get_changes() );
+	$shown   = array_slice( $changes, 0, get_widget_limit() );
+
+	// Everything not shown: entries past the widget limit, plus what the digest left out.
+	$not_shown = count( $changes ) - count( $shown ) + $digest->get_omitted_count();
 	?>
 	<div class="revisions-digest-widget">
 		<div class="revisions-digest-period-selector">
@@ -359,6 +369,8 @@ function widget( $no_idea, array $meta_box ): void {
 			</button>
 		</div>
 
+		<?php Reviewed::render_widget_controls( Reviewed::count_reviewed( $shown ), count( $shown ), $not_shown ); ?>
+
 		<div class="revisions-digest-loading" style="display: none;">
 			<span class="spinner is-active"></span>
 			<span><?php esc_html_e( 'Loading...', 'revisions-digest' ); ?></span>
@@ -367,14 +379,7 @@ function widget( $no_idea, array $meta_box ): void {
 		<div class="revisions-digest-error" style="display: none;"></div>
 
 		<div class="revisions-digest-results">
-			<?php
-			$digest  = new Digest( get_configured_period() );
-			$changes = Digest::filter_for_user( $digest->get_changes() );
-			$shown   = array_slice( $changes, 0, get_widget_limit() );
-
-			// Everything not shown: entries past the widget limit, plus what the digest left out.
-			render_widget_content( $shown, count( $changes ) - count( $shown ) + $digest->get_omitted_count() );
-			?>
+			<?php render_widget_content( $shown, $not_shown ); ?>
 		</div>
 
 		<p class="revisions-digest-view-all">
@@ -577,7 +582,7 @@ function render_widget_content( array $changes, int $omitted = 0 ): void {
 		echo '</p>';
 	} else {
 		foreach ( $changes as $change ) {
-			echo '<div class="activity-block">';
+			echo Reviewed::get_block_open_tag( $change ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 
 			// Either URL can be missing, eg. for a post deleted while its cached entry is still served.
 			$post_url     = get_permalink( $change['post_id'] );
@@ -608,6 +613,7 @@ function render_widget_content( array $changes, int $omitted = 0 ): void {
 					esc_html__( 'Revisions', 'revisions-digest' )
 				);
 			}
+			echo Reviewed::get_button_html( $change ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 			echo '</h3>';
 
 			$diffstat       = get_change_diffstat( $change );

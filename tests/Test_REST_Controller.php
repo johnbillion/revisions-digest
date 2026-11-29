@@ -357,6 +357,8 @@ class Test_REST_Controller extends TestCase {
 			'authors'          => array_values( $authors ),
 			'time_ago'         => \RevisionsDigest\get_change_time_ago( $change ),
 			'modified_gmt'     => '' === $modified_gmt ? null : mysql_to_rfc3339( $modified_gmt ),
+			'review_key'       => \RevisionsDigest\Reviewed::get_change_key( $change ),
+			'reviewed'         => \RevisionsDigest\Reviewed::is_reviewed( $change ),
 		];
 
 		if ( isset( $change['group'] ) ) {
@@ -439,6 +441,8 @@ class Test_REST_Controller extends TestCase {
 				'authors',
 				'time_ago',
 				'modified_gmt',
+				'review_key',
+				'reviewed',
 			],
 			array_keys( $change )
 		);

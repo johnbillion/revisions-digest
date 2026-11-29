@@ -127,6 +127,32 @@
 	color: #b32d2e;
 }
 
+/*
+ * Reviewed entries: hidden unless "show reviewed" is checked. Every browser
+ * WordPress supports (the last two versions of each) has :has(), so there
+ * is no fallback.
+ */
+.revisions-digest-widget:not(:has(.revisions-digest-show-reviewed:checked)) .activity-block.is-reviewed {
+	display: none;
+}
+
+.revisions-digest-widget .activity-block.is-reviewed h3 > a:first-child {
+	color: #646970;
+}
+
+.revisions-digest-widget .revisions-digest-review-button.button-link {
+	font-size: 12px;
+	font-weight: 400;
+	margin-left: 8px;
+	vertical-align: baseline;
+}
+
+.revisions-digest-widget .revisions-digest-reviewed-toggle,
+.revisions-digest-widget .revisions-digest-all-reviewed {
+	margin: 0 0 12px;
+	color: #646970;
+}
+
 /* Collapsible details */
 .revisions-digest-details {
 	margin-top: 8px;

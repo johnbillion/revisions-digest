@@ -356,6 +356,7 @@
 				el(
 					'div',
 					{ className: 'revisions-digest-screen-actions' },
+					el(ReviewButton, { change, title }),
 					change.revision_url
 						? el(
 								Button,
@@ -410,6 +411,90 @@
 					});
 				})
 			)
+		);
+	}
+
+	/**
+	 * Button that marks a change reviewed or not reviewed for the current user.
+	 *
+	 * The screen lists every change, reviewed or not, so marking only changes
+	 * the button. Hiding reviewed changes is left to the dashboard widget.
+	 *
+	 * @param {Object} props        Component props.
+	 * @param {Object} props.change Change from the REST response.
+	 * @param {string} props.title  Decoded post title, for screen readers.
+	 * @return {Element|null} The button, or null when the change cannot be marked.
+	 */
+	function ReviewButton(props) {
+		const change = props.change;
+		const [reviewed, setReviewed] = useState(!!change.reviewed);
+		const [busy, setBusy] = useState(false);
+
+		// A new response can bring a new key or state for the same post.
+		useEffect(
+			function () {
+				setReviewed(!!change.reviewed);
+			},
+			[change.review_key, change.reviewed]
+		);
+
+		if (!change.review_key) {
+			return null;
+		}
+
+		function onClick() {
+			if (busy) {
+				return;
+			}
+
+			const next = !reviewed;
+			setBusy(true);
+
+			wp.apiFetch({
+				path: 'revisions-digest/v1/reviewed',
+				method: 'POST',
+				data: {
+					post_id: change.post_id,
+					key: change.review_key,
+					reviewed: next,
+				},
+			})
+				.then(function () {
+					setReviewed(next);
+					speak(
+						next
+							? __('Marked reviewed.', 'revisions-digest')
+							: __('Marked not reviewed.', 'revisions-digest')
+					);
+				})
+				.catch(function (err) {
+					speak(
+						(err && err.message) ||
+							__(
+								'The change could not be marked.',
+								'revisions-digest'
+							),
+						'assertive'
+					);
+				})
+				.finally(function () {
+					setBusy(false);
+				});
+		}
+
+		return el(
+			Button,
+			{
+				variant: 'secondary',
+				size: 'compact',
+				className: 'revisions-digest-review-button',
+				'aria-disabled': busy,
+				onClick,
+			},
+			reviewed
+				? __('Mark not reviewed', 'revisions-digest')
+				: __('Mark reviewed', 'revisions-digest'),
+			el('span', { className: 'screen-reader-text' }, ': ' + props.title)
 		);
 	}
 

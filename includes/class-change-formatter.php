@@ -131,6 +131,8 @@ final class Change_Formatter {
 			'authors'          => $authors,
 			'time_ago'         => get_change_time_ago( $change ),
 			'modified_gmt'     => self::get_modified_gmt( $change ),
+			'review_key'       => Reviewed::get_change_key( $change ),
+			'reviewed'         => Reviewed::is_reviewed( $change ),
 		];
 
 		if ( isset( $change['group'] ) ) {
@@ -252,6 +254,14 @@ final class Change_Formatter {
 					'description' => __( 'Date of the latest change, as GMT.', 'revisions-digest' ),
 					'type'        => [ 'string', 'null' ],
 					'format'      => 'date-time',
+				],
+				'review_key'       => [
+					'description' => __( 'Key of the change in its current state, to send to the reviewed route. Empty when the change cannot be marked.', 'revisions-digest' ),
+					'type'        => 'string',
+				],
+				'reviewed'         => [
+					'description' => __( 'Whether the current user marked the change reviewed. A later edit clears it.', 'revisions-digest' ),
+					'type'        => 'boolean',
 				],
 				'group'            => [
 					'description' => __( 'Group the change belongs to, when the results are grouped.', 'revisions-digest' ),
