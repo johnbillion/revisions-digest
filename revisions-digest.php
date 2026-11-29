@@ -184,6 +184,9 @@ add_action( 'deleted_post', [ Digest::class, 'flush_cache' ] );
 add_action( 'transition_post_status', [ Digest::class, 'track_status_change' ], 10, 3 );
 add_action( 'wp_after_insert_post', [ Digest::class, 'track_public_state' ], 10, 4 );
 
+// Keep the pre-edit state of posts created without a revision, so their first edit can be diffed.
+add_action( 'pre_post_update', [ Digest::class, 'save_baseline_revision' ], 10, 2 );
+
 // Enqueue dashboard assets.
 add_action( 'admin_enqueue_scripts', __NAMESPACE__ . '\enqueue_dashboard_assets' );
 
@@ -433,6 +436,46 @@ function get_change_time_html( array $change ): string {
 }
 
 /**
+ * Get the line that says who is behind a change.
+ *
+ * Only edits are "changed by" someone. Added and removed entries name the
+ * post author, who wrote the content but did not necessarily publish or
+ * trash it. With no author to name, the line says what kind of change it is.
+ * Matches getSummaryText() in assets/js/widget.js.
+ *
+ * @since 1.1.0
+ *
+ * @param array<mixed>  $change  A change entry from the digest.
+ * @param array<string> $authors Display names of the change's authors.
+ * @return string The unescaped line.
+ */
+function get_change_byline( array $change, array $authors ): string {
+	$type = $change['type'] ?? 'modified';
+
+	if ( empty( $authors ) ) {
+		if ( 'added' === $type ) {
+			return __( 'New content', 'revisions-digest' );
+		}
+		if ( 'removed' === $type ) {
+			return __( 'Removed content', 'revisions-digest' );
+		}
+		return __( 'View changes', 'revisions-digest' );
+	}
+
+	switch ( $type ) {
+		case 'added':
+			/* translators: %l: comma-separated list of author names */
+			return wp_sprintf( __( 'New content by %l', 'revisions-digest' ), $authors );
+		case 'removed':
+			/* translators: %l: comma-separated list of author names */
+			return wp_sprintf( __( 'Removed content by %l', 'revisions-digest' ), $authors );
+		default:
+			/* translators: %l: comma-separated list of author names */
+			return wp_sprintf( __( 'Changed by %l', 'revisions-digest' ), $authors );
+	}
+}
+
+/**
  * Get the maximum number of changes the dashboard widget shows.
  *
  * Never more than 100, the most one REST request returns, so the widget
@@ -590,23 +633,7 @@ function render_widget_content( array $changes, int $omitted = 0 ): void {
 
 			$change_type = $change['type'] ?? 'modified';
 
-			if ( empty( $authors ) ) {
-				// No author could be resolved, so there is nobody to name. Added
-				// and removed entries have no diff to view, only a status line.
-				if ( 'added' === $change_type ) {
-					$changes_by = __( 'New content', 'revisions-digest' );
-				} elseif ( 'removed' === $change_type ) {
-					$changes_by = __( 'Removed content', 'revisions-digest' );
-				} else {
-					$changes_by = __( 'View changes', 'revisions-digest' );
-				}
-			} else {
-				/* translators: %l: comma-separated list of author names */
-				$changes_by = wp_sprintf(
-					__( 'Changed by %l', 'revisions-digest' ),
-					$authors
-				);
-			}
+			$changes_by = get_change_byline( $change, $authors );
 			echo '<details class="revisions-digest-details">';
 			printf(
 				'<summary>%1$s%2$s</summary>',
@@ -2460,13 +2487,7 @@ function get_email_content( array $changes, string $unsubscribe_url = '', int $o
 				<?php if ( ! empty( $authors ) ) : ?>
 				<p class="authors">
 					<?php
-					echo esc_html(
-						wp_sprintf(
-						/* translators: %l: comma-separated list of author names */
-							__( 'Changed by %l', 'revisions-digest' ),
-							$authors
-						)
-					);
+					echo esc_html( get_change_byline( $change, $authors ) );
 					?>
 				</p>
 				<?php endif; ?>

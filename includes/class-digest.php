@@ -1303,6 +1303,72 @@ class Digest {
 	}
 
 	/**
+	 * Save the published state of a post as a revision before its first edit.
+	 *
+	 * WordPress writes no revision when a post is created already published,
+	 * as WP-CLI, the REST API and importers do, so the first edit would leave
+	 * a single revision with nothing to diff against and be missing from the
+	 * digest. Runs on pre_post_update, while the post, its terms and its meta
+	 * still hold the published state, so revisioned meta copied onto the
+	 * baseline matches its content.
+	 *
+	 * The arguments are checked rather than typed because other code fires
+	 * pre_post_update too, not always with what core passes.
+	 *
+	 * @since 1.1.0
+	 *
+	 * @param mixed $post_id The post ID.
+	 * @param mixed $data    The slashed post data about to be saved.
+	 * @return void
+	 */
+	public static function save_baseline_revision( $post_id, $data ): void {
+		$post_before = is_numeric( $post_id ) ? get_post( (int) $post_id ) : null;
+		if ( ! $post_before instanceof WP_Post || ! is_array( $data ) ) {
+			return;
+		}
+
+		if ( 'publish' !== $post_before->post_status || '' !== $post_before->post_password ) {
+			return;
+		}
+
+		if ( ! in_array( $post_before->post_type, self::get_post_types(), true ) || ! wp_revisions_enabled( $post_before ) ) {
+			return;
+		}
+
+		if ( self::NOT_PUBLIC === self::get_public_revision_floor( $post_before->ID ) ) {
+			return;
+		}
+
+		// Core saves no revision for this update either, so neither is needed.
+		$fields = [];
+		foreach ( [ 'post_title', 'post_content', 'post_excerpt' ] as $field ) {
+			$fields[ $field ] = isset( $data[ $field ] ) && is_string( $data[ $field ] ) ? wp_unslash( $data[ $field ] ) : $post_before->$field;
+		}
+		if ( self::revision_matches_post( $post_before, new WP_Post( (object) array_merge( $post_before->to_array(), $fields ) ) ) ) {
+			return;
+		}
+
+		if ( self::get_newest_revision_id( $post_before->ID ) > 0 ) {
+			return;
+		}
+
+		// Credit the baseline to whoever wrote the post, not the current editor.
+		$author     = (int) $post_before->post_author;
+		$parent     = $post_before->ID;
+		$set_author = static function ( $data ) use ( $author, $parent ) {
+			if ( is_array( $data ) && 'revision' === ( $data['post_type'] ?? '' ) && isset( $data['post_parent'] ) && is_numeric( $data['post_parent'] ) && $parent === (int) $data['post_parent'] ) {
+				$data['post_author'] = $author;
+			}
+
+			return $data;
+		};
+
+		add_filter( 'wp_insert_post_data', $set_author );
+		_wp_put_post_revision( $post_before );
+		remove_filter( 'wp_insert_post_data', $set_author );
+	}
+
+	/**
 	 * Follow a post into and out of the published state.
 	 *
 	 * Leaving it marks the post as not public, so nothing stale is trusted

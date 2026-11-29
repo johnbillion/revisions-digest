@@ -62,7 +62,7 @@ Each changed block gets a heading such as "Paragraph changed" or "Image added", 
 
 = A page I edited is not in the digest. Why? =
 
-Digests are cached for up to an hour and refreshed when content is saved, so check the selected period first. An edit also needs revisions to compare: if revisions are disabled, or limited to a single revision with `WP_POST_REVISIONS`, there is nothing to build a diff from.
+Digests are cached for up to an hour and refreshed when content is saved, so check the selected period first. An edit also needs revisions to compare: if revisions are disabled, or limited to a single revision with `WP_POST_REVISIONS`, there is nothing to build a diff from. A page created with WP-CLI, the REST API or an importer and first edited before version 1.1.0 has no earlier revision for that edit either; later edits are shown.
 
 = The widget says some changes are not shown. Where are they? =
 
@@ -117,6 +117,9 @@ Only to the webhook URLs you add yourself, and to the email addresses that subsc
 * Digests are no longer cut off at the site's posts per page setting. Each query returns up to 100 posts, the newest first, and the widget and emails say when changes are not shown. Change the limit with the `revisions_digest_max_posts` filter, up to 500 by default.
 * The dashboard widget shows the 20 most recent changes. Change it with the `revisions_digest_widget_limit` filter.
 * The REST API response includes `total` and `omitted` counts.
+* Fix: the first edit of a page created already published, eg. with WP-CLI, the REST API or an importer, now appears in the digest.
+* Fix: newly published and trashed pages read "New content by" and "Removed content by" instead of "Changed by".
+* REST API: each change includes its `type`.
 
 = 1.0.0 =
 

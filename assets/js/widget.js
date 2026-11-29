@@ -254,16 +254,9 @@
 				// Names arrive entity-encoded; decode so they are not escaped twice.
 				return decodeEntities(author.display_name);
 			});
-			const summaryText =
-				authorNames.length > 0
-					? escapeHtml(
-							sprintf(
-								/* translators: %s: list of author names */
-								__('Changed by %s', 'revisions-digest'),
-								formatAuthorList(authorNames)
-							)
-						)
-					: escapeHtml(__('View changes', 'revisions-digest'));
+			const summaryText = escapeHtml(
+				getSummaryText(change.type, authorNames)
+			);
 
 			html += '<details class="revisions-digest-details">';
 			html += '<summary>' + summaryText;
@@ -279,6 +272,14 @@
 				html += '>' + escapeHtml(change.time_ago) + '</time>';
 			}
 			html += '</summary>';
+
+			const statusText = getStatusText(change.type);
+			if (statusText) {
+				html +=
+					'<p class="revisions-digest-status">' +
+					escapeHtml(statusText) +
+					'</p>';
+			}
 
 			if (change.title_rendered) {
 				html +=
@@ -385,6 +386,63 @@
 		} catch (e) {
 			return String(number);
 		}
+	}
+
+	/**
+	 * Get the summary line naming who is behind a change.
+	 *
+	 * Only edits are "changed by" someone; added and removed entries name the
+	 * post author. Matches get_change_byline() in PHP.
+	 *
+	 * @param {string}   type        Change type: modified, added or removed.
+	 * @param {string[]} authorNames Author display names.
+	 * @return {string} Unescaped summary text.
+	 */
+	function getSummaryText(type, authorNames) {
+		if (authorNames.length === 0) {
+			if ('added' === type) {
+				return __('New content', 'revisions-digest');
+			}
+			if ('removed' === type) {
+				return __('Removed content', 'revisions-digest');
+			}
+			return __('View changes', 'revisions-digest');
+		}
+
+		const list = formatAuthorList(authorNames);
+
+		if ('added' === type) {
+			/* translators: %s: list of author names */
+			return sprintf(__('New content by %s', 'revisions-digest'), list);
+		}
+		if ('removed' === type) {
+			return sprintf(
+				/* translators: %s: list of author names */
+				__('Removed content by %s', 'revisions-digest'),
+				list
+			);
+		}
+		/* translators: %s: list of author names */
+		return sprintf(__('Changed by %s', 'revisions-digest'), list);
+	}
+
+	/**
+	 * Get the status line for added and removed entries.
+	 *
+	 * @param {string} type Change type: modified, added or removed.
+	 * @return {string} Unescaped status text, or an empty string for edits.
+	 */
+	function getStatusText(type) {
+		if ('added' === type) {
+			return __(
+				'New content published in this period.',
+				'revisions-digest'
+			);
+		}
+		if ('removed' === type) {
+			return __('Content removed in this period.', 'revisions-digest');
+		}
+		return '';
 	}
 
 	/**
