@@ -4,6 +4,7 @@
 .cursor/
 .github/
 .husky/
+.playwright-mcp/
 .wordpress-org/
 bin/
 build/
