@@ -36,6 +36,7 @@ function uninstall_site(): void {
 		'revisions_digest_period',
 		'revisions_digest_rss_enabled',
 		'revisions_digest_cache_version',
+		'revisions_digest_network_cache',
 		'revisions_digest_ai_summaries',
 		'revisions_digest_ai_summary_queue',
 		'revisions_digest_ai_client_supported',
@@ -53,6 +54,7 @@ function uninstall_site(): void {
 	delete_post_meta_by_key( '_revisions_digest_ai_summary' );
 
 	wp_clear_scheduled_hook( 'revisions_digest_send_emails' );
+	wp_clear_scheduled_hook( 'revisions_digest_build_network_summary' );
 	wp_clear_scheduled_hook( 'revisions_digest_generate_ai_summaries' );
 
 	// Cached digests are keyed by a hash, so they can only be found by prefix.

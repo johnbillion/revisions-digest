@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   phpunit:
-    name: PHPUnit (PHP ${{ matrix.php }}, WP ${{ matrix.wordpress }})
+    name: PHPUnit (PHP ${{ matrix.php }}, WP ${{ matrix.wordpress }}${{ matrix.multisite == '1' && ', multisite' || '' }})
     runs-on: ubuntu-latest
 
     services:
@@ -38,9 +38,16 @@ jobs:
           - '7.4'
         wordpress:
           - 'latest'
+        multisite:
+          - '0'
         include:
           - php: '8.3'
             wordpress: 'nightly'
+            multisite: '0'
+          # One multisite run covers the network digest tests (group ms-required).
+          - php: '8.3'
+            wordpress: 'latest'
+            multisite: '1'
 
     steps:
       - name: Checkout repository
@@ -65,3 +72,5 @@ jobs:
 
       - name: Run PHPUnit
         run: ./vendor/bin/phpunit
+        env:
+          WP_MULTISITE: ${{ matrix.multisite }}

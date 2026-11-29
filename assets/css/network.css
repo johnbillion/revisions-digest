@@ -1,0 +1,68 @@
+/**
+ * Revisions Digest network dashboard widget styles.
+ *
+ * @package revisions-digest
+ */
+
+.revisions-digest-network-site {
+	padding: 8px 0 12px;
+	border-bottom: 1px solid #f0f0f1;
+}
+
+.revisions-digest-network-site:last-of-type {
+	border-bottom: 0;
+}
+
+.revisions-digest-network-site-title {
+	display: flex;
+	justify-content: space-between;
+	align-items: baseline;
+	gap: 8px;
+	margin: 0 0 6px;
+	font-size: 14px;
+}
+
+.revisions-digest-network-count,
+.revisions-digest-network-meta,
+.revisions-digest-network-note {
+	color: #646970;
+	font-size: 12px;
+	font-weight: 400;
+}
+
+.revisions-digest-network-entries {
+	margin: 0;
+}
+
+.revisions-digest-network-entries li {
+	margin-bottom: 4px;
+}
+
+.revisions-digest-network-status {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	margin: 0;
+	color: #646970;
+}
+
+.revisions-digest-network-status .spinner {
+	float: none;
+	margin: 0;
+}
+
+.revisions-digest-network-site.is-error {
+	color: #d63638;
+}
+
+.revisions-digest-network-more {
+	margin: 4px 0 0;
+}
+
+.revisions-digest-network-meta .revisions-digest-added {
+	color: #007017;
+}
+
+.revisions-digest-network-meta .revisions-digest-removed {
+	color: #b32d2e;
+}

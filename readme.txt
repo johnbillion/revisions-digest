@@ -30,6 +30,7 @@ For the chosen period (day, week or month) a digest lists:
 * **Abilities API** - a `revisions-digest/get-digest` ability on WordPress 6.9 or later, so AI agents and MCP clients can ask what changed, for users who can edit the content in the digest.
 * **WP-CLI** - `wp revisions-digest list` with table, JSON, CSV and YAML output.
 * **Webhooks** - a JSON summary POSTed to the URLs you choose once per period. It works with Slack incoming webhooks as is.
+* **Network dashboard** - on multisite, a widget on the network admin dashboard lists recent changes across the most recently updated sites.
 
 = Settings =
 
@@ -97,6 +98,10 @@ Yes. Add post IDs or term IDs to the watch list under Settings > Reading and the
 
 Yes. When adding or editing a subscription in the widget, open "Limit what this subscription includes" and pick content types, authors, or post and term IDs to watch. Parts left empty use the site-wide settings. A subscription can only narrow the content types set under Settings > Reading, and still only includes posts its owner can edit.
 
+= Does it work on multisite? =
+
+Yes. Each site has its own digest, settings and subscriptions. When the plugin is network activated, super admins also get a Recent Changes Across the Network widget on the network admin dashboard. It covers the 20 most recently updated sites and only reads the digest each site has cached for itself, so it stays fast on large networks. A site without a cached digest is asked to build one in the background and shows up once it is ready. Content types that only one site's plugins or theme register are shown on that site's dashboard, not in the network widget. `wp revisions-digest network` lists the same changes from the command line. Network email subscriptions are not available yet.
+
 = Does the plugin send data anywhere? =
 
 Only to the webhook URLs you add yourself, to the email addresses that subscribe, and, if an administrator turns on AI summaries, to the site's AI provider. Nothing is sent by default.
@@ -117,6 +122,7 @@ For each edited, published post without a password, the title and the changed li
 
 = 1.2.0 =
 
+* Add a network-wide digest for multisite: a Recent Changes Across the Network widget on the network admin dashboard and a `wp revisions-digest network` command.
 * New Content Changes screen under Dashboard, with side-by-side diffs, filters for period, content type and author, grouping and pagination. The dashboard widget links to it.
 * REST API: new `post_type`, `author` and `split_view` parameters, and `post_type` and `group_label` fields on each change.
 * Add optional AI summaries of each edited post, from the WordPress AI client or the `revisions_digest_ai_summary` filter. Off by default.

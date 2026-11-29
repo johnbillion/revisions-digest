@@ -83,6 +83,10 @@ if ( defined( 'WP_CLI' ) && WP_CLI ) {
 	\WP_CLI::add_command( 'revisions-digest', __NAMESPACE__ . '\CLI_Command' );
 }
 
+// Include the network-wide digest for multisite.
+require_once __DIR__ . '/includes/class-network-digest.php';
+Network_Digest::init();
+
 add_action( 'wp_dashboard_setup', __NAMESPACE__ . '\register_dashboard_widget' );
 
 /**
