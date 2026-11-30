@@ -1,5 +1,5 @@
 parameters:
-	level: 6
+	level: 10
 	# Digest entries and subscriptions are read back from transients and options, so the
 	# docblock shapes describe what is expected, not what is guaranteed. Keep the runtime
 	# guards on that data from being reported as always true.
@@ -132,20 +132,20 @@ parameters:
 
 		# Digest::get_newest_revision_id() interpolates $wpdb->posts into a prepared query, so the
 		# query is not a literal string. The %i placeholder needs WordPress 6.2 and the plugin
-		# supports 6.0. Only reported at stricter levels than the configured one.
+		# supports 6.0.
 		-
 			identifier: argument.type
 			message: '#Parameter \#1 \$query of method wpdb::prepare\(\) expects literal-string#'
 			path: includes/class-digest.php
-			reportUnmatched: false
 
-		# acquire_expiring_lock() interpolates $wpdb->options into its prepared queries for the
-		# same reason: the %i placeholder needs WordPress 6.2.
+		# acquire_expiring_lock() and uninstall.php interpolate $wpdb->options into their prepared
+		# queries for the same reason: the %i placeholder needs WordPress 6.2.
 		-
 			identifier: argument.type
 			message: '#Parameter \#1 \$query of method wpdb::prepare\(\) expects literal-string#'
-			path: revisions-digest.php
-			reportUnmatched: false
+			paths:
+				- revisions-digest.php
+				- uninstall.php
 
 		# The verify_subscription_ownership function uses wp_send_json_error() which never returns,
 		# so the nullable return type (?array) technically never returns null, but we keep it for documentation.

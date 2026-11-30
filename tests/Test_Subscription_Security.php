@@ -127,6 +127,89 @@ class Test_Subscription_Security extends TestCase {
 		return $recipients;
 	}
 
+	/**
+	 * Store a subscription the plugin cannot read next to the given ones.
+	 *
+	 * @return array<string, mixed> The malformed entry, keyed by its ID.
+	 */
+	private function seed_malformed_subscription(): array {
+		$malformed = [
+			'sub_broken' => [
+				'email'     => 'broken@example.com',
+				'frequency' => [ 'daily' ],
+				'last_sent' => 0,
+				'user_id'   => self::factory()->user->create( [ 'role' => 'administrator' ] ),
+			],
+		];
+		$stored    = get_option( 'revisions_digest_subscriptions', [] );
+		update_option( 'revisions_digest_subscriptions', array_merge( is_array( $stored ) ? $stored : [], $malformed ) );
+
+		return $malformed;
+	}
+
+	public function test_malformed_subscription_survives_changes_to_other_subscriptions(): void {
+		$admin     = $this->act_as( 'administrator' );
+		$malformed = $this->seed_malformed_subscription();
+
+		$id = \RevisionsDigest\add_email_subscription(
+			[
+				'email'     => $admin->user_email,
+				'frequency' => 'weekly',
+			]
+		);
+		$this->assertIsString( $id );
+		$this->assertSame( $malformed['sub_broken'], get_option( 'revisions_digest_subscriptions' )['sub_broken'] ?? null, 'after add' );
+
+		$this->assertTrue( \RevisionsDigest\update_email_subscription( $id, [ 'frequency' => 'daily' ] ) );
+		$this->assertSame( $malformed['sub_broken'], get_option( 'revisions_digest_subscriptions' )['sub_broken'] ?? null, 'after update' );
+
+		\RevisionsDigest\delete_email_subscription( $id );
+		$stored = get_option( 'revisions_digest_subscriptions' );
+		$this->assertSame( [ 'sub_broken' ], array_keys( $stored ), 'after delete' );
+
+		// The plugin never offers it for sending or display.
+		$this->assertArrayNotHasKey( 'sub_broken', \RevisionsDigest\get_email_subscriptions() );
+		$this->assertWPError( \RevisionsDigest\update_email_subscription( 'sub_broken', [ 'frequency' => 'daily' ] ) );
+	}
+
+	public function test_malformed_subscription_is_not_sent(): void {
+		$admin = $this->act_as( 'administrator' );
+		$this->seed_malformed_subscription();
+		$this->seed_subscription( $admin->ID, $admin->user_email );
+
+		do_action( 'revisions_digest_send_emails' );
+
+		$recipients = $this->get_mail_recipients();
+		$this->assertContains( $admin->user_email, $recipients );
+		$this->assertNotContains( 'broken@example.com', $recipients );
+	}
+
+	public function test_subscribe_ignores_non_string_email_and_frequency(): void {
+		$admin = $this->act_as( 'administrator' );
+
+		$response = $this->do_ajax(
+			'revisions_digest_add_subscription',
+			[
+				'email'     => [ $admin->user_email ],
+				'frequency' => [ 'daily' ],
+			]
+		);
+
+		$this->assertFalse( $response['success'] );
+		$this->assertSame( [], \RevisionsDigest\get_email_subscriptions() );
+
+		$response = $this->do_ajax(
+			'revisions_digest_add_subscription',
+			[
+				'email'     => $admin->user_email,
+				'frequency' => [ 'daily' ],
+			]
+		);
+
+		$this->assertTrue( $response['success'] );
+		$this->assertSame( [ 'weekly' ], array_column( \RevisionsDigest\get_email_subscriptions(), 'frequency' ) );
+	}
+
 	public function test_editor_cannot_subscribe_an_external_address(): void {
 		$this->act_as( 'editor' );
 

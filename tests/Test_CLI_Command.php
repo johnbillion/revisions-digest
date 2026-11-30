@@ -78,6 +78,20 @@ class Test_CLI_Command extends TestCase {
 		);
 	}
 
+	public function test_to_rows_reads_described_groups(): void {
+		$described = [
+			'2026-05-01' => [
+				'changes'     => [
+					$this->fake_change( 11, 'Alpha', [ 1 ] ),
+					$this->fake_change( 22, 'Beta', [ 1 ] ),
+				],
+				'description' => 'Two pages changed',
+			],
+		];
+
+		$this->assertSame( [ 11, 22 ], wp_list_pluck( CLI_Command::to_rows( $described ), 'post_id' ) );
+	}
+
 	public function test_to_rows_on_empty() {
 		$this->assertSame( [], CLI_Command::to_rows( [] ) );
 	}

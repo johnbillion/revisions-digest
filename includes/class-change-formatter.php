@@ -119,17 +119,17 @@ final class Change_Formatter {
 		$post_type = get_post_type( $post_id );
 
 		$item = [
-			'post_id'          => $change['post_id'],
-			'type'             => $change['type'] ?? 'modified',
+			'post_id'          => $post_id,
+			'type'             => in_array( $change['type'] ?? null, [ 'added', 'removed' ], true ) ? $change['type'] : 'modified',
 			'post_title'       => get_the_title( $post_id ),
 			'post_type'        => false === $post_type ? null : $post_type,
 			'post_url'         => false === $post_url ? null : $post_url,
 			'edit_url'         => get_edit_post_link( $post_id, 'raw' ),
 			'revision_url'     => '' === $revision_url ? null : $revision_url,
-			'rendered'         => $change['rendered'],
-			'diff_format'      => $change['diff_format'] ?? 'lines',
-			'title_rendered'   => $change['title_rendered'] ?? '',
-			'excerpt_rendered' => $change['excerpt_rendered'] ?? '',
+			'rendered'         => self::get_string( $change, 'rendered' ),
+			'diff_format'      => 'blocks' === ( $change['diff_format'] ?? null ) ? 'blocks' : 'lines',
+			'title_rendered'   => self::get_string( $change, 'title_rendered' ),
+			'excerpt_rendered' => self::get_string( $change, 'excerpt_rendered' ),
 			'lines_added'      => $diffstat['added'],
 			'lines_removed'    => $diffstat['removed'],
 			'authors'          => $authors,
@@ -141,11 +141,30 @@ final class Change_Formatter {
 		];
 
 		if ( isset( $change['group'] ) ) {
-			$item['group']       = $change['group'];
-			$item['group_label'] = self::get_group_label( $group_by, (string) $change['group'] );
+			$item['group']       = self::get_string( $change, 'group' );
+			$item['group_label'] = self::get_group_label( $group_by, $item['group'] );
 		}
 
 		return AI_Summaries::add_to_rest_item( $item, $change );
+	}
+
+	/**
+	 * Read a string field from a change entry.
+	 *
+	 * Entries can come from a cache written by an older version, so the field
+	 * may be missing.
+	 *
+	 * @since 1.1.0
+	 *
+	 * @param array<mixed> $change        A change from the digest.
+	 * @param string       $key           The field.
+	 * @param string       $default_value Value to use when the field is missing or not a string.
+	 * @return string The field's value.
+	 */
+	private static function get_string( array $change, string $key, string $default_value = '' ): string {
+		$value = $change[ $key ] ?? null;
+
+		return is_string( $value ) ? $value : $default_value;
 	}
 
 	/**
@@ -173,6 +192,8 @@ final class Change_Formatter {
 	 *
 	 * @param array<mixed> $meta_changes Changes from {@see Meta_Changes::get_changes()}.
 	 * @return list<array<string, string>> Changes with a translated description each.
+	 *
+	 * @phpstan-return list<array{kind: string, key: string, label: string, description: string}>
 	 */
 	private static function format_meta_changes( array $meta_changes ): array {
 		$formatted = [];

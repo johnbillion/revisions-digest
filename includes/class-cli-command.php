@@ -66,11 +66,14 @@ class CLI_Command {
 		$period   = self::normalize_period( (string) ( $assoc_args['period'] ?? Digest::PERIOD_WEEK ) );
 		$group_by = self::normalize_group_by( (string) ( $assoc_args['group-by'] ?? Digest::GROUP_BY_POST ) );
 
+		// WP_CLI::error() exits, the returns are for static analysis.
 		if ( null === $period ) {
 			\WP_CLI::error( 'Invalid --period. Use day, week, or month.' );
+			return;
 		}
 		if ( null === $group_by ) {
 			\WP_CLI::error( 'Invalid --group-by. Use post, date, user, or taxonomy.' );
+			return;
 		}
 
 		$digest = new Digest( $period, $group_by );
@@ -117,7 +120,7 @@ class CLI_Command {
 	 *
 	 * @param array $changes Output of Digest::get_changes() or get_grouped_changes().
 	 * @return array<int, array{post_id: int, title: string, authors: int, modified: string}>
-	 * @phpstan-param RevisionsDigestChanges|RevisionsDigestDescribedChanges $changes
+	 * @phpstan-param array<mixed> $changes
 	 */
 	public static function to_rows( array $changes ): array {
 		$rows = [];
@@ -137,15 +140,16 @@ class CLI_Command {
 	}
 
 	/**
-	 * Recursively collect individual change entries (arrays with a post_id).
+	 * Recursively collect the change entries of a digest result, at any depth.
 	 *
 	 * @param array<mixed> $node A changes array or nested group.
 	 * @return array[] List of change entries.
 	 * @phpstan-return list<RevisionsDigestChange>
 	 */
 	private static function collect_changes( array $node ): array {
-		if ( isset( $node['post_id'] ) ) {
-			return [ $node ];
+		$change = Digest::normalize_change( $node );
+		if ( null !== $change ) {
+			return [ $change ];
 		}
 
 		$found = [];

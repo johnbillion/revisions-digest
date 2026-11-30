@@ -235,7 +235,7 @@ Add one or more http(s) URLs under **Settings → Reading → Revisions Digest W
 }
 ```
 
-The top-level `text` field works directly with Slack incoming webhooks. When [AI summaries](#ai-summaries) are on, each change also has `ai_summary` (a string, or `null`). Change the body with the `revisions_digest_webhook_payload` filter.
+The top-level `text` field works directly with Slack incoming webhooks. When [AI summaries](#ai-summaries) are on, each change also has `ai_summary` (a string, or `null`). Change the body with the `revisions_digest_webhook_payload` filter. The filter must return an array; if it returns anything else, the unfiltered payload is sent and a `_doing_it_wrong()` notice is raised.
 
 A delivery counts as sent only when the endpoint answers with a 2xx status. Redirects are not followed: a redirect is reported as a failure that names the new address, so you can update the URL. If every URL fails, the digest stays due: it is tried again on the next hourly runs, and once a day after three failed runs, until one delivery succeeds. The last failure for each URL is shown under the setting.
 

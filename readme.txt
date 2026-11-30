@@ -153,6 +153,7 @@ For each edited, published post without a password, the title and the changed li
 * Fix: the first edit of a page created already published, eg. with WP-CLI, the REST API or an importer, now appears in the digest.
 * Fix: newly published and trashed pages read "New content by" and "Removed content by" instead of "Changed by".
 * REST API: each change includes its `type`.
+* Stored data is checked when it is read: a cached digest entry without a post ID is left out, an email subscription without an email address or frequency is not sent or shown but stays stored, and a `revisions_digest_webhook_payload` filter that returns something other than an array is ignored in favor of the unfiltered payload.
 
 = 1.0.0 =
 

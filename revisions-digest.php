@@ -50,6 +50,9 @@ use WP_Text_Diff_Renderer_Table;
  */
 const VERSION = '1.0.0';
 
+// Include the helpers that read typed values from untyped data.
+require_once __DIR__ . '/includes/type-helpers.php';
+
 // Include the Digest helper class.
 require_once __DIR__ . '/includes/class-block-diff.php';
 require_once __DIR__ . '/includes/class-digest.php';
@@ -367,7 +370,7 @@ function widget( $no_idea, array $meta_box ): void {
 		)
 	);
 	$digest       = new Digest( get_configured_period(), Digest::GROUP_BY_POST, null, $mine ? [ 'mine' => get_current_user_id() ] : [] );
-	$changes      = Digest::filter_for_user( $digest->get_changes() );
+	$changes      = Digest::to_list( Digest::filter_for_user( $digest->get_changes() ) );
 	$shown        = array_slice( $changes, 0, get_widget_limit() );
 
 	// Everything not shown: entries past the widget limit, plus what the digest left out.
@@ -463,7 +466,7 @@ function get_change_modified_gmt( array $change ): string {
 	}
 
 	$field = Digest::get_change_date_field( $change ) . '_gmt';
-	$date  = $latest->$field;
+	$date  = to_string( $latest->$field );
 
 	return '0000-00-00 00:00:00' === $date ? '' : $date;
 }
@@ -943,7 +946,7 @@ function render_subscription_list( array $subscriptions, string $nonce ): void {
  */
 function get_digest_changes(): array {
 	$digest = new Digest( get_configured_period() );
-	return $digest->get_changes();
+	return Digest::to_list( $digest->get_changes() );
 }
 
 /**
@@ -1024,7 +1027,12 @@ function get_updated_posts( int $timeframe ): array {
 		]
 	);
 
-	return $modified->posts;
+	return array_map(
+		static function ( $post ): int {
+			return $post instanceof WP_Post ? $post->ID : (int) $post;
+		},
+		$modified->posts
+	);
 }
 
 /**
@@ -1056,13 +1064,46 @@ function disable_sensitive_option_autoload(): void {
 add_action( 'admin_init', __NAMESPACE__ . '\disable_sensitive_option_autoload' );
 
 /**
+ * Get the stored email subscriptions as they are, including malformed entries.
+ *
+ * Code that saves the list back reads it through this, so an entry the
+ * plugin cannot read is kept rather than deleted as a side effect. Code that
+ * sends or shows subscriptions uses {@see get_email_subscriptions()}.
+ *
+ * @since 1.1.0
+ *
+ * @return array<mixed> The stored subscriptions keyed by ID, or an empty array when the option is not an array.
+ */
+function get_stored_subscriptions(): array {
+	$stored = get_option( 'revisions_digest_subscriptions', [] );
+
+	return is_array( $stored ) ? $stored : [];
+}
+
+/**
  * Get all email subscriptions.
  *
  * @return array Array of subscriptions keyed by subscription ID.
  * @phpstan-return array<string, RevisionsDigestSubscription>
  */
 function get_email_subscriptions(): array {
-	return get_option( 'revisions_digest_subscriptions', [] );
+	$stored = get_stored_subscriptions();
+
+	$subscriptions = [];
+	foreach ( $stored as $id => $subscription ) {
+		if ( ! is_array( $subscription ) || ! is_string( $subscription['email'] ?? null ) || ! is_string( $subscription['frequency'] ?? null ) ) {
+			continue;
+		}
+
+		/**
+		 * The core fields are checked; the optional ones are passed through.
+		 *
+		 * @var RevisionsDigestSubscription $subscription
+		 */
+		$subscriptions[ (string) $id ] = $subscription;
+	}
+
+	return $subscriptions;
 }
 
 /**
@@ -1126,7 +1167,7 @@ function add_email_subscription( array $data ) {
 		return new WP_Error( 'subscription_limit', __( 'You have reached the maximum number of subscriptions.', 'revisions-digest' ) );
 	}
 
-	$subscriptions = get_email_subscriptions();
+	$subscriptions = get_stored_subscriptions();
 	$id            = 'sub_' . wp_generate_password( 12, false );
 
 	$subscriptions[ $id ] = [
@@ -1154,9 +1195,9 @@ function add_email_subscription( array $data ) {
  * @phpstan-param array{email?: string, frequency?: string, scope?: array<string, mixed>, post_types?: array<string>, last_sent?: int} $data
  */
 function update_email_subscription( string $id, array $data ) {
-	$subscriptions = get_email_subscriptions();
+	$subscription = get_email_subscriptions()[ $id ] ?? null;
 
-	if ( ! isset( $subscriptions[ $id ] ) ) {
+	if ( null === $subscription ) {
 		return new WP_Error( 'not_found', __( 'Subscription not found.', 'revisions-digest' ) );
 	}
 
@@ -1167,44 +1208,47 @@ function update_email_subscription( string $id, array $data ) {
 		}
 
 		// Only a change of address needs checking, so other fields can still be edited.
-		if ( ( $subscriptions[ $id ]['email'] ?? '' ) !== $email ) {
-			$allowed = check_subscription_recipient( $email, get_subscription_owner_id( $subscriptions[ $id ] ) );
+		if ( ( $subscription['email'] ?? '' ) !== $email ) {
+			$allowed = check_subscription_recipient( $email, get_subscription_owner_id( $subscription ) );
 			if ( is_wp_error( $allowed ) ) {
 				return $allowed;
 			}
 
-			$subscriptions[ $id ]['email'] = $email;
+			$subscription['email'] = $email;
 		}
 	}
 
 	if ( isset( $data['frequency'] ) ) {
 		$frequency = sanitize_text_field( $data['frequency'] );
 		if ( in_array( $frequency, [ 'daily', 'weekly', 'monthly' ], true ) ) {
-			$subscriptions[ $id ]['frequency'] = $frequency;
+			$subscription['frequency'] = $frequency;
 		}
 	}
 
 	if ( isset( $data['scope'] ) || isset( $data['post_types'] ) ) {
-		$scope = $data['scope'] ?? get_subscription_scope( $subscriptions[ $id ] );
+		$scope = $data['scope'] ?? get_subscription_scope( $subscription );
 		if ( isset( $data['post_types'] ) && is_array( $scope ) ) {
 			$scope['post_types'] = $data['post_types'];
 		}
 
-		$scope = sanitize_subscription_scope( $scope, get_subscription_owner_id( $subscriptions[ $id ] ), get_subscription_scope( $subscriptions[ $id ] ) );
+		$scope = sanitize_subscription_scope( $scope, get_subscription_owner_id( $subscription ), get_subscription_scope( $subscription ) );
 		if ( is_wp_error( $scope ) ) {
 			return $scope;
 		}
 
-		$subscriptions[ $id ]['scope'] = $scope;
+		$subscription['scope'] = $scope;
 
 		// Before 1.2.0 every subscription stored the default post types here, unused.
-		unset( $subscriptions[ $id ]['post_types'] );
+		unset( $subscription['post_types'] );
 	}
 
 	if ( isset( $data['last_sent'] ) ) {
-		$subscriptions[ $id ]['last_sent'] = intval( $data['last_sent'] );
+		$subscription['last_sent'] = intval( $data['last_sent'] );
 	}
 
+	// Write into the stored list as it is, so other entries are left untouched.
+	$subscriptions        = get_stored_subscriptions();
+	$subscriptions[ $id ] = $subscription;
 	update_option( 'revisions_digest_subscriptions', $subscriptions, false );
 
 	return true;
@@ -1217,7 +1261,7 @@ function update_email_subscription( string $id, array $data ) {
  * @return bool|WP_Error True on success, WP_Error on failure.
  */
 function delete_email_subscription( string $id ) {
-	$subscriptions = get_email_subscriptions();
+	$subscriptions = get_stored_subscriptions();
 
 	if ( ! isset( $subscriptions[ $id ] ) ) {
 		return new WP_Error( 'not_found', __( 'Subscription not found.', 'revisions-digest' ) );
@@ -1431,7 +1475,7 @@ function sync_user_subscription_addresses( int $user_id ): void {
 		return;
 	}
 
-	$subscriptions = get_email_subscriptions();
+	$subscriptions = get_stored_subscriptions();
 	$changed       = false;
 
 	foreach ( get_user_subscription_ids( $user_id ) as $id ) {
@@ -1832,18 +1876,20 @@ function resolve_webhook_host( string $host ) {
  */
 function get_webhook_url_status( string $url, bool $resolve = true ): string {
 	$parts = wp_parse_url( $url );
-	if ( ! is_array( $parts ) || empty( $parts['host'] ) || ! in_array( strtolower( $parts['scheme'] ?? '' ), [ 'http', 'https' ], true ) ) {
+	if ( ! is_array( $parts ) || empty( $parts['host'] ) || ! in_array( strtolower( to_string( $parts['scheme'] ?? '' ) ), [ 'http', 'https' ], true ) ) {
 		return 'unsafe';
 	}
+
+	$raw_host = to_string( $parts['host'] );
 
 	// Credentials in the URL, and IPv6 literals, are refused by the HTTP API.
-	if ( isset( $parts['user'] ) || isset( $parts['pass'] ) || false !== strpbrk( $parts['host'], ':#?[]' ) ) {
+	if ( isset( $parts['user'] ) || isset( $parts['pass'] ) || false !== strpbrk( $raw_host, ':#?[]' ) ) {
 		return 'unsafe';
 	}
 
-	$host      = trim( $parts['host'], '.' );
+	$host      = trim( $raw_host, '.' );
 	$home      = wp_parse_url( home_url() );
-	$same_host = is_array( $home ) && isset( $home['host'] ) && strtolower( $home['host'] ) === strtolower( $parts['host'] );
+	$same_host = is_array( $home ) && isset( $home['host'] ) && strtolower( to_string( $home['host'] ) ) === strtolower( $raw_host );
 
 	if ( isset( $parts['port'] ) ) {
 		/** This filter is documented in wp-includes/http.php */
@@ -1955,7 +2001,7 @@ function parse_webhook_urls( $value ): array {
 
 	$urls = [];
 	foreach ( $value as $candidate ) {
-		$candidate = trim( (string) $candidate );
+		$candidate = trim( to_string( $candidate ) );
 
 		// Require an explicit http(s) scheme; esc_url_raw() would otherwise
 		// coerce bare text into a bogus "http://..." URL.
@@ -1981,7 +2027,7 @@ function parse_webhook_urls( $value ): array {
  * @param array $changes Output of get_digest_changes().
  * @return array The payload, filterable via `revisions_digest_webhook_payload`.
  * @phpstan-param list<RevisionsDigestChange> $changes
- * @phpstan-return array<string, mixed>
+ * @phpstan-return array<mixed>
  */
 function build_webhook_payload( array $changes ): array {
 	$entries = [];
@@ -2023,7 +2069,21 @@ function build_webhook_payload( array $changes ): array {
 	 * @param array $payload The payload to send.
 	 * @param array $changes The raw digest changes.
 	 */
-	return apply_filters( 'revisions_digest_webhook_payload', $payload, $changes );
+	$filtered = apply_filters( 'revisions_digest_webhook_payload', $payload, $changes );
+
+	if ( is_array( $filtered ) ) {
+		return $filtered;
+	}
+
+	// A filter that breaks the payload gets the unfiltered one sent instead.
+	// The payload is built once per webhook run, so this reports once per run.
+	_doing_it_wrong(
+		'revisions_digest_webhook_payload',
+		esc_html__( 'The filter must return an array. The unfiltered payload was sent instead.', 'revisions-digest' ),
+		'1.1.0'
+	);
+
+	return $payload;
 }
 
 /**
@@ -2038,7 +2098,7 @@ function send_digest_webhooks(): void {
 	}
 
 	$period = get_configured_period();
-	if ( ! webhook_due( (int) get_option( 'revisions_digest_webhook_last_sent', 0 ), $period ) ) {
+	if ( ! webhook_due( to_int( get_option( 'revisions_digest_webhook_last_sent', 0 ) ), $period ) ) {
 		return;
 	}
 
@@ -2321,7 +2381,8 @@ function get_digest_changes_for_timeframe( string $timeframe ): array {
  * @param int          $omitted   Optional. Set to the number of changes left out of the digest,
  *                                from Digest::get_omitted_count(). Passed by reference.
  * @param array<mixed> $scope     Optional. Narrows the digest, see Digest::normalize_scope().
- * @return array<int|string, mixed> Array of changes.
+ * @return array[] Array of changes.
+ * @phpstan-return list<RevisionsDigestChange>
  */
 function get_digest_changes_since( int $timestamp, bool $use_cache = true, int &$omitted = 0, array $scope = [] ): array {
 	$digest = new Digest( Digest::PERIOD_WEEK, Digest::GROUP_BY_POST, $timestamp, $scope );
@@ -2337,7 +2398,7 @@ function get_digest_changes_since( int $timestamp, bool $use_cache = true, int &
 		remove_filter( 'revisions_digest_cache_ttl', '__return_zero', PHP_INT_MAX );
 	}
 
-	return $changes;
+	return Digest::to_list( $changes );
 }
 
 /**
@@ -2356,12 +2417,13 @@ function get_digest_changes_since( int $timestamp, bool $use_cache = true, int &
  * @param bool         $use_cache    Optional. Whether to read and write the digest cache. Default true.
  * @param int          $omitted      Optional. Set to the number of changes left out of the digest.
  *                                   The count is site-wide, not narrowed to the owner. Passed by reference.
- * @return array<int|string, mixed> Array of changes.
+ * @return array[] Array of changes.
+ * @phpstan-return list<RevisionsDigestChange>
  */
 function get_subscription_changes( array $subscription, int $timestamp, bool $use_cache = true, int &$omitted = 0 ): array {
 	$changes = get_digest_changes_since( $timestamp, $use_cache, $omitted, get_subscription_digest_scope( $subscription ) );
 
-	return Digest::filter_for_user( $changes, get_subscription_owner_id( $subscription ) );
+	return Digest::to_list( Digest::filter_for_user( $changes, get_subscription_owner_id( $subscription ) ) );
 }
 
 /**
@@ -2570,7 +2632,7 @@ function get_email_content( array $changes, string $unsubscribe_url = '', int $o
 		<?php foreach ( $changes as $change ) : ?>
 			<div class="change-block">
 				<h2>
-					<a href="<?php echo esc_url( get_permalink( $change['post_id'] ) ); ?>">
+					<a href="<?php echo esc_url( (string) get_permalink( $change['post_id'] ) ); ?>">
 						<?php echo esc_html( get_the_title( $change['post_id'] ) ); ?>
 					</a>
 				</h2>
@@ -2652,7 +2714,7 @@ function get_email_content( array $changes, string $unsubscribe_url = '', int $o
 </body>
 </html>
 	<?php
-	return ob_get_clean();
+	return (string) ob_get_clean();
 }
 
 /**
@@ -2706,8 +2768,8 @@ add_action(
 			wp_send_json_error( [ 'message' => __( 'Permission denied.', 'revisions-digest' ) ] );
 		}
 
-		$email     = isset( $_POST['email'] ) ? sanitize_email( wp_unslash( $_POST['email'] ) ) : '';
-		$frequency = isset( $_POST['frequency'] ) ? sanitize_text_field( wp_unslash( $_POST['frequency'] ) ) : 'weekly';
+		$email     = isset( $_POST['email'] ) && is_string( $_POST['email'] ) ? sanitize_email( wp_unslash( $_POST['email'] ) ) : '';
+		$frequency = isset( $_POST['frequency'] ) && is_string( $_POST['frequency'] ) ? sanitize_text_field( wp_unslash( $_POST['frequency'] ) ) : 'weekly';
 
 		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Validated by sanitize_subscription_scope().
 		$scope = get_submitted_subscription_scope( wp_unslash( $_POST ) );
@@ -3318,7 +3380,7 @@ function sanitize_watch_setting( $value ): array {
 			continue;
 		}
 
-		$ids = array_filter( array_map( 'absint', array_map( 'trim', array_map( 'strval', $raw ) ) ) );
+		$ids = array_filter( array_map( 'absint', array_map( 'trim', to_string_list( $raw ) ) ) );
 
 		$clean[ $key ] = array_values( array_unique( $ids ) );
 	}
@@ -3386,8 +3448,9 @@ function render_watch_setting(): void {
 			'term_ids' => [],
 		]
 	);
-	$post_ids = implode( ', ', (array) ( $watch['post_ids'] ?? [] ) );
-	$term_ids = implode( ', ', (array) ( $watch['term_ids'] ?? [] ) );
+	$watch    = is_array( $watch ) ? $watch : [];
+	$post_ids = implode( ', ', to_int_list( $watch['post_ids'] ?? [] ) );
+	$term_ids = implode( ', ', to_int_list( $watch['term_ids'] ?? [] ) );
 	?>
 	<label style="display:block; margin-bottom:6px;">
 		<?php esc_html_e( 'Watched post IDs', 'revisions-digest' ); ?><br />
@@ -3429,7 +3492,7 @@ function render_period_setting(): void {
  * Render the post types setting checkboxes.
  */
 function render_post_types_setting(): void {
-	$selected   = get_option( 'revisions_digest_post_types', [ 'page' ] );
+	$selected   = to_string_list( get_option( 'revisions_digest_post_types', [ 'page' ] ) );
 	$post_types = get_post_types( [ 'public' => true ], 'objects' );
 
 	foreach ( $post_types as $post_type ) {
@@ -3441,7 +3504,7 @@ function render_post_types_setting(): void {
 			'<label style="display: block; margin-bottom: 4px;"><input type="checkbox" name="revisions_digest_post_types[]" value="%s" %s /> %s</label>',
 			esc_attr( $post_type->name ),
 			checked( $checked, true, false ),
-			esc_html( $post_type->labels->name )
+			esc_html( to_string( $post_type->labels->name ) )
 		);
 	}
 	echo '<p class="description">' . esc_html__( 'Select which post types to include in the revisions digest.', 'revisions-digest' ) . '</p>';
@@ -3520,9 +3583,9 @@ function render_feed(): void {
 		header( 'Content-Type: application/rss+xml; charset=' . get_bloginfo( 'charset' ) );
 	}
 
-	$changes = Digest::filter_for_user( get_digest_changes() );
+	$changes = Digest::to_list( Digest::filter_for_user( get_digest_changes() ) );
 
-	echo '<?xml version="1.0" encoding="' . esc_attr( get_option( 'blog_charset' ) ) . '"?>' . "\n";
+	echo '<?xml version="1.0" encoding="' . esc_attr( to_string( get_option( 'blog_charset' ) ) ) . '"?>' . "\n";
 	?>
 <rss version="2.0"
 	xmlns:dc="http://purl.org/dc/elements/1.1/"
@@ -3543,11 +3606,12 @@ function render_feed(): void {
 		<title><?php echo esc_html( get_the_title( $change['post_id'] ) ); ?></title>
 			<?php
 			$edit_link = get_edit_post_link( $change['post_id'], 'raw' );
-			$link      = $edit_link ? $edit_link : get_permalink( $change['post_id'] );
+			$link      = $edit_link ? $edit_link : (string) get_permalink( $change['post_id'] );
+			$latest    = $change['latest'];
 			?>
 		<link><?php echo esc_url( $link ); ?></link>
-		<guid isPermaLink="false"><?php echo esc_html( $change['post_id'] . '-' . $change['latest']->ID ); ?></guid>
-		<pubDate><?php echo esc_html( mysql2date( 'r', $change['latest']->post_modified_gmt, false ) ); ?></pubDate>
+		<guid isPermaLink="false"><?php echo esc_html( $change['post_id'] . '-' . ( $latest ? $latest->ID : 0 ) ); ?></guid>
+		<pubDate><?php echo esc_html( $latest ? (string) mysql2date( 'r', $latest->post_modified_gmt, false ) : '' ); ?></pubDate>
 			<?php
 			$authors = array_filter(
 				array_map(

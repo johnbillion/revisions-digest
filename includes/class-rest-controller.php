@@ -92,12 +92,13 @@ class REST_Controller extends WP_REST_Controller {
 	 * @phpstan-param WP_REST_Request<array<string, mixed>> $request
 	 */
 	public function get_items( $request ): WP_REST_Response {
-		$period     = $request->get_param( 'period' );
-		$group_by   = $request->get_param( 'group_by' );
-		$page       = (int) $request->get_param( 'page' );
-		$per_page   = (int) $request->get_param( 'per_page' );
+		// The route's args have validated these against their schemas already.
+		$period     = to_string( $request->get_param( 'period' ), Digest::PERIOD_WEEK );
+		$group_by   = to_string( $request->get_param( 'group_by' ), Digest::GROUP_BY_POST );
+		$page       = max( 1, to_int( $request->get_param( 'page' ), 1 ) );
+		$per_page   = max( 1, to_int( $request->get_param( 'per_page' ), 10 ) );
 		$post_types = array_values( array_filter( (array) $request->get_param( 'post_type' ), 'is_string' ) );
-		$author_ids = array_values( array_filter( array_map( 'absint', (array) $request->get_param( 'author' ) ) ) );
+		$author_ids = array_values( array_filter( array_map( 'absint', to_int_list( $request->get_param( 'author' ) ) ) ) );
 		$split_view = (bool) $request->get_param( 'split_view' );
 		$mine       = true === $request->get_param( 'mine' );
 
@@ -181,7 +182,7 @@ class REST_Controller extends WP_REST_Controller {
 				}
 
 				if ( ! empty( $author_ids ) ) {
-					$change_authors = array_map( 'absint', (array) ( $change['authors'] ?? [] ) );
+					$change_authors = array_map( 'absint', to_int_list( $change['authors'] ?? [] ) );
 					if ( empty( array_intersect( $change_authors, $author_ids ) ) ) {
 						return false;
 					}

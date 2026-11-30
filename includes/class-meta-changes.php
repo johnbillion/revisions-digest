@@ -217,7 +217,7 @@ class Meta_Changes {
 			$changes[] = [
 				'kind'    => 'terms',
 				'key'     => $taxonomy,
-				'label'   => $taxonomy_object ? $taxonomy_object->labels->name : $taxonomy,
+				'label'   => $taxonomy_object ? to_string( $taxonomy_object->labels->name, $taxonomy ) : $taxonomy,
 				'added'   => $added,
 				'removed' => $removed,
 			];

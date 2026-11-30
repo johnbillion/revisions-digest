@@ -912,6 +912,9 @@ final class AI_Summaries {
 	 * @param array<string, mixed> $item   The response item.
 	 * @param array<mixed>         $change A change entry from the digest.
 	 * @return array<string, mixed> The item.
+	 *
+	 * @phpstan-param RevisionsDigestItem $item
+	 * @phpstan-return RevisionsDigestItem
 	 */
 	public static function add_to_rest_item( array $item, array $change ): array {
 		if ( self::is_active() ) {

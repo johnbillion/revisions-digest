@@ -325,10 +325,34 @@ class Test_Digest_Class extends TestCase {
 		$digest = new Digest();
 		$digest->get_changes();
 
-		// Poison the cache with a sentinel; a cached read returns it verbatim.
-		set_transient( $digest->get_cache_key(), [ 'sentinel' => true ], HOUR_IN_SECONDS );
+		// Poison the cache with a sentinel entry; a cached read returns it as it is.
+		$sentinel = [
+			[
+				'post_id'  => 999999,
+				'latest'   => null,
+				'earliest' => null,
+				'diff'     => null,
+				'rendered' => 'sentinel',
+				'authors'  => [],
+			],
+		];
+		set_transient( $digest->get_cache_key(), $sentinel, HOUR_IN_SECONDS );
 
-		$this->assertSame( [ 'sentinel' => true ], ( new Digest() )->get_changes() );
+		$this->assertSame( $sentinel, ( new Digest() )->get_changes() );
+	}
+
+	/**
+	 * Cached entries without a post ID are dropped when the cache is read.
+	 *
+	 * @group cache
+	 */
+	public function test_get_changes_drops_invalid_cached_entries() {
+		$digest = new Digest();
+		$digest->get_changes();
+
+		set_transient( $digest->get_cache_key(), [ 'sentinel' => true, [ 'post_id' => '7' ] ], HOUR_IN_SECONDS );
+
+		$this->assertSame( [ 7 ], array_column( ( new Digest() )->get_changes(), 'post_id' ) );
 	}
 
 	/**
