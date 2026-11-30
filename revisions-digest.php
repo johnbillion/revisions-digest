@@ -11,7 +11,7 @@
  * Plugin Name:       Revisions Digest
  * Plugin URI:        https://wordpress.org/plugins/revisions-digest
  * Description:       Digests of content changes, built from revisions and delivered by dashboard widget, email, RSS, REST API, WP-CLI and webhooks.
- * Version:           1.0.0
+ * Version:           1.1.0
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            John Blackbourn, Adam Silverstein
@@ -48,7 +48,7 @@ use WP_Text_Diff_Renderer_Table;
 /**
  * Plugin version, used to bust asset caches.
  */
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 
 // Include the helpers that read typed values from untyped data.
 require_once __DIR__ . '/includes/type-helpers.php';
@@ -428,7 +428,7 @@ function widget( $no_idea, array $meta_box ): void {
 /**
  * Name of the user setting that remembers the widget's My content choice.
  *
- * @since 1.2.0
+ * @since 1.1.0
  */
 const WIDGET_MINE_SETTING = 'rdmine';
 
@@ -438,7 +438,7 @@ const WIDGET_MINE_SETTING = 'rdmine';
  * The choice is kept with WordPress user settings (setUserSetting() in the
  * browser), so the widget is built for it on the first render.
  *
- * @since 1.2.0
+ * @since 1.1.0
  *
  * @return bool Whether My content is on.
  */
@@ -625,7 +625,7 @@ function get_omitted_changes_notice( int $omitted ): string {
  * Render the widget content from changes array.
  *
  * @since 1.1.0 Added the `$omitted` parameter.
- * @since 1.2.0 Added the `$mine` parameter.
+ * @since 1.1.0 Added the `$mine` parameter.
  *
  * @param array $changes Array of changes to render.
  * @param int   $omitted Optional. Number of changes not shown. Default 0.
@@ -1127,7 +1127,7 @@ function get_subscription( string $id ): ?array {
  *     @type string $email      The email address.
  *     @type string $frequency  The frequency (daily, weekly, monthly).
  *     @type array  $scope      Optional. Narrows the digest, see sanitize_subscription_scope().
- *                              Empty parts fall back to the site-wide settings. Since 1.2.0.
+ *                              Empty parts fall back to the site-wide settings. Since 1.1.0.
  *     @type array  $post_types Optional. Shorthand for the scope's post types.
  *     @type int    $user_id    The ID of the user who owns the subscription. Defaults to the
  *                              current user. Code that runs without a logged-in user, such as
@@ -1238,7 +1238,7 @@ function update_email_subscription( string $id, array $data ) {
 
 		$subscription['scope'] = $scope;
 
-		// Before 1.2.0 every subscription stored the default post types here, unused.
+		// Before 1.1.0 every subscription stored the default post types here, unused.
 		unset( $subscription['post_types'] );
 	}
 
@@ -1893,7 +1893,7 @@ function get_webhook_url_status( string $url, bool $resolve = true ): string {
 
 	if ( isset( $parts['port'] ) ) {
 		/** This filter is documented in wp-includes/http.php */
-		$allowed_ports = apply_filters( 'http_allowed_safe_ports', [ 80, 443, 8080 ], $host, $url );
+		$allowed_ports = apply_filters( 'http_allowed_safe_ports', [ 80, 443, 8080 ], $host, $url ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core filter, applied the way wp_http_validate_url() does.
 		$port_allowed  = is_array( $allowed_ports ) && in_array( $parts['port'], $allowed_ports, true );
 
 		if ( ! $port_allowed && ! ( $same_host && isset( $home['port'] ) && $home['port'] === $parts['port'] ) ) {
@@ -1917,7 +1917,7 @@ function get_webhook_url_status( string $url, bool $resolve = true ): string {
 	}
 
 	/** This filter is documented in wp-includes/http.php */
-	if ( webhook_ip_is_link_local( $ip ) && ! apply_filters( 'http_request_host_is_external', false, $host, $url ) ) {
+	if ( webhook_ip_is_link_local( $ip ) && ! apply_filters( 'http_request_host_is_external', false, $host, $url ) ) { // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core filter, applied the way wp_http_validate_url() does.
 		return 'unsafe';
 	}
 
@@ -1972,7 +1972,7 @@ function webhook_url_is_link_local( string $url ): bool {
 	}
 
 	/** This filter is documented in wp-includes/http.php */
-	return ! apply_filters( 'http_request_host_is_external', false, $host, $url );
+	return ! apply_filters( 'http_request_host_is_external', false, $host, $url ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core filter, applied the way wp_http_validate_url() does.
 }
 
 /**
@@ -2374,7 +2374,7 @@ function get_digest_changes_for_timeframe( string $timeframe ): array {
  *
  * @since 1.0.0
  * @since 1.1.0 Added the `$omitted` parameter.
- * @since 1.2.0 Added the `$scope` parameter.
+ * @since 1.1.0 Added the `$scope` parameter.
  *
  * @param int          $timestamp The Unix timestamp the digest starts at.
  * @param bool         $use_cache Optional. Whether to read and write the digest cache. Default true.
@@ -2410,7 +2410,7 @@ function get_digest_changes_since( int $timestamp, bool $use_cache = true, int &
  *
  * @since 1.0.0
  * @since 1.1.0 Added the `$omitted` parameter.
- * @since 1.2.0 Applies the subscription's scope.
+ * @since 1.1.0 Applies the subscription's scope.
  *
  * @param array<mixed> $subscription The subscription data.
  * @param int          $timestamp    The Unix timestamp the digest starts at.

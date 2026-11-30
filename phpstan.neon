@@ -93,7 +93,7 @@ parameters:
 		# Digest::get_grouped_changes(): each entry or group with its description.
 		RevisionsDigestDescribedChanges: 'array<int|string, array{changes: list<RevisionsDigestChange>, description: string}>'
 		# A stored email subscription. It comes from an option, so only the core fields are guaranteed.
-		# post_types is the pre-1.2.0 field that scope replaced; update_email_subscription() removes it.
+		# post_types is the pre-1.1.0 field that scope replaced; update_email_subscription() removes it.
 		RevisionsDigestSubscription: '''
 			array{
 				email: string,

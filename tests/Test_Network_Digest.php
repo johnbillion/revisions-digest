@@ -417,4 +417,21 @@ class Test_Network_Digest extends TestCase {
 		$this->assertSame( Digest::PERIOD_WEEK, $rows[0]['period'] );
 		$this->assertContains( $cold, $result['pending'] );
 	}
+
+	public function test_uninstall_removes_the_shown_sites_lists(): void {
+		set_site_transient( Network_Digest::SHOWN_SITES_TRANSIENT . self::$super_admin, [ 1 ], MINUTE_IN_SECONDS );
+		set_site_transient( 'unrelated_plugin_list', [ 2 ], MINUTE_IN_SECONDS );
+
+		if ( function_exists( 'RevisionsDigest\\uninstall' ) ) {
+			\RevisionsDigest\uninstall();
+		} else {
+			if ( ! defined( 'WP_UNINSTALL_PLUGIN' ) ) {
+				define( 'WP_UNINSTALL_PLUGIN', 'revisions-digest/revisions-digest.php' );
+			}
+			require dirname( __DIR__ ) . '/uninstall.php';
+		}
+
+		$this->assertFalse( get_site_transient( Network_Digest::SHOWN_SITES_TRANSIENT . self::$super_admin ) );
+		$this->assertSame( [ 2 ], get_site_transient( 'unrelated_plugin_list' ) );
+	}
 }

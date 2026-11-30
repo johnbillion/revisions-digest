@@ -1,6 +1,6 @@
 {
   "name": "revisions-digest",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "A WordPress plugin which generates digests of changes to content via their revisions.",
   "private": true,
   "scripts": {

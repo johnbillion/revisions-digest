@@ -24,7 +24,7 @@ use WP_REST_Server;
  * key of the change that was reviewed and when. The key names the post's
  * latest revision, so a new edit makes the entry unreviewed again.
  *
- * @since 1.2.0
+ * @since 1.1.0
  */
 class Reviewed {
 
@@ -32,7 +32,7 @@ class Reviewed {
 	 * User option name. Stored with the site's table prefix, so each site of
 	 * a network keeps its own state.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 */
 	const OPTION = 'revisions_digest_reviewed';
 
@@ -41,7 +41,7 @@ class Reviewed {
 	 * digest for at most a month after it is made, and is reviewed after it
 	 * is made, so a record older than this can no longer match an entry.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 */
 	const LIFETIME = 2 * MONTH_IN_SECONDS;
 
@@ -49,14 +49,14 @@ class Reviewed {
 	 * Pattern a change key must match: type, latest post or revision ID, and
 	 * a Unix time. Digit counts are capped so a key stays small in storage.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 */
 	const KEY_PATTERN = '^(modified|added|removed):[0-9]{1,20}:[0-9]{1,20}$';
 
 	/**
 	 * Validated records per user, with the stored value they came from.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @var array<int, array{stored: mixed, records: array<int, array{key: string, time: int}>}>
 	 */
@@ -65,7 +65,7 @@ class Reviewed {
 	/**
 	 * Hook the REST route.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 */
 	public static function init(): void {
 		add_action( 'rest_api_init', [ self::class, 'register_routes' ] );
@@ -80,7 +80,7 @@ class Reviewed {
 	 * The post's modified time would not do: saves that change no content,
 	 * such as closing comments, update it too.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @param array<mixed> $change A change entry from the digest.
 	 * @return string The key, or an empty string when the entry has none.
@@ -112,7 +112,7 @@ class Reviewed {
 	/**
 	 * Determine whether a user has reviewed a change in its current state.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @param array<mixed> $change  A change entry from the digest.
 	 * @param int|null     $user_id User to check. Defaults to the current user.
@@ -134,7 +134,7 @@ class Reviewed {
 	/**
 	 * Count the reviewed entries in a list of changes.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @param array<mixed> $changes Flat list of change entries.
 	 * @param int|null     $user_id User to check. Defaults to the current user.
@@ -158,7 +158,7 @@ class Reviewed {
 	 * Records older than {@see Reviewed::LIFETIME} are pruned on every write,
 	 * so the option holds at most one record per post changed recently.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @param int    $user_id  User the state belongs to.
 	 * @param int    $post_id  Post the change belongs to.
@@ -198,7 +198,7 @@ class Reviewed {
 	/**
 	 * Get a user's stored records, dropping any that are malformed.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @param int $user_id User ID.
 	 * @return array<int, array{key: string, time: int}> Records keyed by post ID.
@@ -240,7 +240,7 @@ class Reviewed {
 	/**
 	 * Get the opening tag of a widget entry, carrying its review state.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @param array<mixed> $change A change entry from the digest.
 	 * @return string Escaped opening `div` tag.
@@ -262,7 +262,7 @@ class Reviewed {
 	 * Determine whether the current user can mark a change, matching the
 	 * check on the REST route.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @param array<mixed> $change A change entry from the digest.
 	 * @return bool Whether the change has a key and the user can edit its post.
@@ -276,7 +276,7 @@ class Reviewed {
 	/**
 	 * Get the button that marks a widget entry reviewed or not reviewed.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @param array<mixed> $change A change entry from the digest.
 	 * @return string Escaped button markup with a leading space, or an empty
@@ -304,7 +304,7 @@ class Reviewed {
 	 * Both sit outside the results, so they stay in place while the widget
 	 * script loads another period. The script keeps them up to date.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @param int $reviewed  Number of reviewed entries.
 	 * @param int $total     Number of entries shown.
@@ -328,7 +328,7 @@ class Reviewed {
 	/**
 	 * Get the label of the "show reviewed" toggle.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @param int $reviewed Number of reviewed entries.
 	 * @return string Label text.
@@ -344,7 +344,7 @@ class Reviewed {
 	/**
 	 * Register the REST route that sets the state.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 */
 	public static function register_routes(): void {
 		register_rest_route(
@@ -384,7 +384,7 @@ class Reviewed {
 	 * digest and to edit the post. Cookie requests also need the REST nonce,
 	 * which core checks before this runs.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @param WP_REST_Request $request Request.
 	 * @phpstan-param WP_REST_Request<array<string, mixed>> $request
@@ -415,7 +415,7 @@ class Reviewed {
 	/**
 	 * Set or clear the reviewed mark for the current user.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @param WP_REST_Request $request Request.
 	 * @phpstan-param WP_REST_Request<array<string, mixed>> $request
@@ -452,7 +452,7 @@ class Reviewed {
 	 * Get an integer request parameter. The route's schema has already
 	 * validated and cast it.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @param WP_REST_Request $request Request.
 	 * @param string          $name    Parameter name.
@@ -468,7 +468,7 @@ class Reviewed {
 	/**
 	 * Check that a change key names the post itself or one of its revisions.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @param string $key     Change key.
 	 * @param int    $post_id Post ID.

@@ -266,7 +266,7 @@ class Test_My_Content extends TestCase {
 		$post_id = $this->edited_post( self::$users['author'], self::$users['author'], 'unknown-trasher' );
 		$this->trash_as( $post_id, self::$users['author'] );
 
-		// As for a post trashed before 1.2.0.
+		// As for a post trashed before 1.1.0.
 		delete_post_meta( $post_id, Digest::TRASHED_BY_META );
 		Digest::flush_cache();
 

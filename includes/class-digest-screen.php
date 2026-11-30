@@ -17,14 +17,14 @@ defined( 'ABSPATH' ) || exit;
  * The screen is a shell: its script reads the digest from the
  * `revisions-digest/v1/digest` REST endpoint.
  *
- * @since 1.2.0
+ * @since 1.1.0
  */
 class Digest_Screen {
 
 	/**
 	 * Menu slug of the screen.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @var string
 	 */
@@ -33,7 +33,7 @@ class Digest_Screen {
 	/**
 	 * Hook suffix returned by add_dashboard_page(), set once the page is registered.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @var string
 	 */
@@ -42,7 +42,7 @@ class Digest_Screen {
 	/**
 	 * Hook the screen into the admin.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @return void
 	 */
@@ -57,7 +57,7 @@ class Digest_Screen {
 	 * Any one of {@see get_view_capabilities()} grants access, but a menu item
 	 * takes a single capability, so this is the first one the user has.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @return string The capability, or an empty string when the user cannot view the digest.
 	 */
@@ -74,7 +74,7 @@ class Digest_Screen {
 	/**
 	 * Add the screen to the Dashboard menu, for users who can view the digest.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @return void
 	 */
@@ -98,7 +98,7 @@ class Digest_Screen {
 	/**
 	 * Get the URL of the screen.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @param array<string, string|int> $args Query arguments to add, eg. `period`.
 	 * @return string The screen URL.
@@ -113,7 +113,7 @@ class Digest_Screen {
 	/**
 	 * Get the post types the current user can filter the screen by.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @return array<int, array{value: string, label: string}> Post types in the digest that the user can edit.
 	 */
@@ -140,7 +140,7 @@ class Digest_Screen {
 	/**
 	 * Enqueue the screen's script and styles on the screen only.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @param string $hook_suffix The current admin page.
 	 * @return void
@@ -220,7 +220,7 @@ class Digest_Screen {
 	/**
 	 * Get the number of changes shown per page.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @return int Changes per page, between 1 and 100.
 	 */
@@ -228,7 +228,7 @@ class Digest_Screen {
 		/**
 		 * Filters the number of changes per page on the Content Changes screen.
 		 *
-		 * @since 1.2.0
+		 * @since 1.1.0
 		 *
 		 * @param int $per_page Changes per page. Default 10, at most 100.
 		 */
@@ -243,7 +243,7 @@ class Digest_Screen {
 	 *
 	 * The filters and results are drawn by the screen's script.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @return void
 	 */

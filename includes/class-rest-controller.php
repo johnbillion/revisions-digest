@@ -161,7 +161,7 @@ class REST_Controller extends WP_REST_Controller {
 	 * An empty list for either filter leaves that filter off. A change matches
 	 * the author filter when any one of its authors was asked for.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @param array<int, array<mixed>> $changes    Flat list of change entries.
 	 * @param string[]                 $post_types Post types to keep.
@@ -198,7 +198,7 @@ class REST_Controller extends WP_REST_Controller {
 	/**
 	 * Get the authors of a set of changes, for a REST response.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @param array<int, array<mixed>> $changes Change entries.
 	 * @return array<int, array{id: int, display_name: string}> Each author once, in order of first appearance.

@@ -22,14 +22,14 @@ use WP_Post;
 /**
  * Records and compares snapshots of a post's terms, featured image and custom fields.
  *
- * @since 1.2.0
+ * @since 1.1.0
  */
 class Meta_Changes {
 
 	/**
 	 * Revision meta key holding the snapshot.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 * @var string
 	 */
 	const SNAPSHOT_META = '_revisions_digest_snapshot';
@@ -37,7 +37,7 @@ class Meta_Changes {
 	/**
 	 * Snapshot format version.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 * @var int
 	 */
 	const SNAPSHOT_VERSION = 1;
@@ -45,7 +45,7 @@ class Meta_Changes {
 	/**
 	 * Most characters of a value shown in a change description.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 * @var int
 	 */
 	const MAX_VALUE_LENGTH = 200;
@@ -54,7 +54,7 @@ class Meta_Changes {
 	 * Snapshots built while deciding to save a revision, keyed by post ID,
 	 * for the revision saved right after.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 * @var array<int, array{v: int, terms: array<string, array<int, string>>, thumbnail: array{id: int, title: string}, meta: array<string, string>}>
 	 */
 	private static array $pending = [];
@@ -62,7 +62,7 @@ class Meta_Changes {
 	/**
 	 * Hook into revision saving.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @return void
 	 */
@@ -74,7 +74,7 @@ class Meta_Changes {
 	/**
 	 * Store a snapshot of the parent post on a newly saved revision.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @param mixed $revision_id The revision ID.
 	 * @return void
@@ -108,7 +108,7 @@ class Meta_Changes {
 	 * snapshots still ride along on content revisions, so term changes saved
 	 * with or before a content edit are reported.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @param mixed $post_has_changed Whether core found a change.
 	 * @param mixed $latest_revision  The latest revision.
@@ -131,7 +131,7 @@ class Meta_Changes {
 		 * Each such revision counts towards `WP_POST_REVISIONS`, so on sites
 		 * that keep few revisions it can push older content revisions out.
 		 *
-		 * @since 1.2.0
+		 * @since 1.1.0
 		 *
 		 * @param bool    $enabled Whether to write the revision. Default false.
 		 * @param WP_Post $post    The post being saved.
@@ -161,9 +161,9 @@ class Meta_Changes {
 	 * Get the changes between the snapshots of two revisions.
 	 *
 	 * Nothing is reported when either revision has no snapshot, as for a
-	 * revision saved before 1.2.0: what it held is unknown.
+	 * revision saved before 1.1.0: what it held is unknown.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @param WP_Post $earliest The earliest revision.
 	 * @param WP_Post $latest   The latest revision.
@@ -261,7 +261,7 @@ class Meta_Changes {
 	/**
 	 * Take a snapshot of a post's terms, featured image and tracked custom fields.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @param WP_Post $post The post.
 	 * @return array{v: int, terms: array<string, array<int, string>>, thumbnail: array{id: int, title: string}, meta: array<string, string>} The snapshot.
@@ -307,7 +307,7 @@ class Meta_Changes {
 	 *
 	 * Defaults to the public taxonomies with an admin UI.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @param string $post_type Post type slug.
 	 * @return string[] Taxonomy slugs.
@@ -324,7 +324,7 @@ class Meta_Changes {
 		/**
 		 * Filters the taxonomies whose term changes are shown in the digest.
 		 *
-		 * @since 1.2.0
+		 * @since 1.1.0
 		 *
 		 * @param string[] $taxonomies Taxonomy slugs. Default: public taxonomies with an admin UI.
 		 * @param string   $post_type  Post type slug.
@@ -342,7 +342,7 @@ class Meta_Changes {
 	 * footnotes, which are shown as part of the content. Keys added with the
 	 * filter are used as given, protected or not.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @param string $post_type Post type slug.
 	 * @return string[] Meta keys.
@@ -364,7 +364,7 @@ class Meta_Changes {
 		 * Values are shown to every user who can edit the post, so do not add
 		 * keys that hold secrets.
 		 *
-		 * @since 1.2.0
+		 * @since 1.1.0
 		 *
 		 * @param string[] $keys      Meta keys. Default: unprotected keys registered with `revisions_enabled`.
 		 * @param string   $post_type Post type slug.
@@ -377,7 +377,7 @@ class Meta_Changes {
 	/**
 	 * Keep the scalar values of a filtered list, as strings.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @param array<mixed> $values Values from a filter.
 	 * @return string[] The scalar values as strings.
@@ -397,7 +397,7 @@ class Meta_Changes {
 	/**
 	 * Render the changes as an HTML section.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @param array<mixed> $changes     Changes from {@see Meta_Changes::get_changes()}.
 	 * @param string       $heading_tag Heading element for the section title.
@@ -440,7 +440,7 @@ class Meta_Changes {
 	/**
 	 * Describe one change in a sentence.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @param array<mixed> $change A change from {@see Meta_Changes::get_changes()}.
 	 * @return string Unescaped text.
@@ -488,7 +488,7 @@ class Meta_Changes {
 	/**
 	 * Shorten a long value for display.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @param string $value The value.
 	 * @return string The value, cut to {@see Meta_Changes::MAX_VALUE_LENGTH} characters with an ellipsis.
@@ -504,7 +504,7 @@ class Meta_Changes {
 	/**
 	 * Whether a post type's revisions get snapshots.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @param string $post_type Post type slug.
 	 * @return bool
@@ -516,7 +516,7 @@ class Meta_Changes {
 	/**
 	 * Read a revision's snapshot.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @param WP_Post $revision The revision.
 	 * @return array{v: int, terms: array<string, array<int, string>>, thumbnail: array{id: int, title: string}, meta: array<string, string>}|null The snapshot, or null when there is none.
@@ -560,7 +560,7 @@ class Meta_Changes {
 	 * taxonomies and keys also in the other snapshot count, so a change to
 	 * what is tracked does not look like a change to the post.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @param array{v: int, terms: array<string, array<int, string>>, thumbnail: array{id: int, title: string}, meta: array<string, string>} $snapshot A snapshot.
 	 * @param array{v: int, terms: array<string, array<int, string>>, thumbnail: array{id: int, title: string}, meta: array<string, string>} $other    The snapshot it is compared with.
@@ -578,7 +578,7 @@ class Meta_Changes {
 	/**
 	 * Get a readable name for an attachment.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @param int $attachment_id Attachment ID.
 	 * @return string The title, else the file name, else "#ID".
@@ -598,7 +598,7 @@ class Meta_Changes {
 	/**
 	 * Turn the values of a meta key into one string.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @param array<mixed> $values Values from get_post_meta() with `$single` false.
 	 * @return string The values joined with commas; arrays and objects as JSON.

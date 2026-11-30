@@ -2,7 +2,7 @@
 
 A WordPress plugin that builds digests of content changes from post revisions. It answers "what changed on this site recently, and who changed it?" without opening the revisions screen for every page - useful for documentation sites, handbooks and any site where several people edit published content.
 
-<img src=".wordpress-org/screenshot-1.png" alt="The Recent Changes dashboard widget showing diffs for two edited pages and the email subscription form." width="420">
+<img src=".wordpress-org/screenshot-1.png" alt="The Recent Changes dashboard widget, with line counts, Revisions and Mark reviewed links, and the block diff of an edited page expanded." width="420">
 
 ## Contents
 
@@ -79,11 +79,21 @@ Each entry has a **Mark reviewed** button. Reviewed entries are hidden, and a **
 
 A mark applies to the change as it was when you marked it. A later edit to the post brings the entry back, so a post edited again after you reviewed it is never hidden. Marks older than two months are removed the next time you mark something, since no digest period reaches back that far. Only the widget hides reviewed entries: email, RSS, WP-CLI and webhooks list every change, and the REST API flags them (see below). Hidden entries still count toward the widget's limit of 20.
 
+#### My content
+
+The widget checkbox, the Content Changes filter, the `mine` REST parameter and ability input, and the subscription option all apply the same rule, for the current user (or the subscription's owner):
+
+- **Edited posts** are included when the user wrote the post and at least one of the people credited with the change is someone else. Edits only the user made are left out. A revision saved with no logged-in user, eg. by cron or WP-CLI without `--user`, counts as someone else.
+- **Newly published posts** are included when someone else published them, eg. an editor publishing a post written for the user. Posts the user published, and scheduled posts published by cron, are left out. The plugin records the publisher in the `_revisions_digest_published_by` post meta.
+- **Trashed posts** are included unless the user trashed them. The plugin records who trashed a post in the `_revisions_digest_trashed_by` post meta, and forgets it when the post is restored. A post trashed before 1.1.0 has no record and is included, because losing a post is worth hearing about.
+
+"Wrote" means the post's author, found with WP_Query's `author` argument. Plugins that add co-authors usually extend that argument, so their co-authored posts count too. Use the `revisions_digest_my_content_query_args` filter to change what counts as a user's content, and `revisions_digest_my_content_change` to change which changes are included.
+
 ### Content Changes screen
 
 **Dashboard → Content Changes** shows the whole digest on one page, with room for the diffs.
 
-<img src=".wordpress-org/screenshot-3.png" alt="The Content Changes screen filtered to posts changed by one author, with a side-by-side diff of a post's title and content." width="640">
+<img src=".wordpress-org/screenshot-3.png" alt="The Content Changes screen, with filters, a side-by-side diff of a page title and a block diff of its content." width="640">
 
 - **Period**, **Content type**, **Author** and **My content** narrow the list. See [My content](#my-content). The author choices are everyone with a change in the period that you can see.
 - **Group by** groups the changes by date, author or terms. Grouping by author files each change under its first named author, while the **Author** filter matches any of a change's authors, so a change filtered to one person can sit under another author's heading when several people edited it.
@@ -107,7 +117,7 @@ The widget includes an **Email Subscriptions** form. Pick daily, weekly or month
   - **Watch post IDs** and **Watch term IDs**: only these posts and the posts in these terms. When the site also has a watch list, a post has to be on both. Watched posts must be ones the owner can edit, and watched terms must be in a public taxonomy whose terms the owner can assign.
   - **Only changes other people made to my content**: see [My content](#my-content). It always means the subscription owner's content, also when an administrator sets it up for someone else.
 
-  Leave a part empty to use the site-wide setting, so a subscription with nothing picked gets the same digest as before 1.2.0. Each part narrows the digest further, and the email still only includes posts the owner can edit. If the site stops covering a picked content type, or the owner can no longer edit it, the subscription includes nothing rather than widening back to every type. Editing a subscription keeps any stored content type or author the form can no longer offer, and a watched post the owner can no longer edit stays on the list but no longer matches, so neither widens the subscription. Each list holds up to 50 items.
+  Leave a part empty to use the site-wide setting, so a subscription with nothing picked gets the same digest as before 1.1.0. Each part narrows the digest further, and the email still only includes posts the owner can edit. If the site stops covering a picked content type, or the owner can no longer edit it, the subscription includes nothing rather than widening back to every type. Editing a subscription keeps any stored content type or author the form can no longer offer, and a watched post the owner can no longer edit stays on the list but no longer matches, so neither widens the subscription. Each list holds up to 50 items.
 - Each user can have up to 5 subscriptions. Change the limit with the `revisions_digest_max_subscriptions_per_user` filter.
 - **Send Test** is limited to one email per minute, per user and per subscription. Change the wait with the `revisions_digest_test_email_throttle` filter.
 - Every email carries an unsubscribe link, which opens a page asking you to confirm. Scheduled digests also carry the headers mail clients use for one-click unsubscribe.
@@ -139,7 +149,7 @@ GET /wp-json/revisions-digest/v1/digest?post_type=post&author=3&split_view=true
 
 The `post_type` and `author` filters apply before pagination, so `X-WP-Total` counts the matching changes. An unknown post type or a user ID below 1 is rejected with a `400` error.
 
-The response holds `period`, `group_by`, `mine`, `split_view`, `count`, `total`, `omitted`, an `authors` array and a `changes` array. `count` is the number of changes in this page of results and `total` the number across all pages, after the `post_type` and `author` filters. `omitted` is an upper bound on the changes left out of the digest because a query reached the `revisions_digest_max_posts` limit (see [How a digest is built](#how-a-digest-is-built)); it is counted for the whole site, not just the posts the requester can edit. `authors` lists everyone with a change in the period that the current user can see, before the `post_type` and `author` filters apply, as `id` and `display_name`. Each change has `post_id`, `post_title`, `post_type`, `type` (`modified`, `added` or `removed`), `post_url`, `edit_url`, `authors`, `time_ago`, `modified_gmt`, the rendered diffs (`rendered`, `title_rendered`, `excerpt_rendered`), `diff_format`, the line counts (`lines_added`, `lines_removed`), `meta_changes` and the review state (`review_key`, `reviewed`). `meta_changes` lists term, featured image and custom field changes, each with `kind` (`terms`, `featured_image` or `meta`), `key` (taxonomy slug, `_thumbnail_id` or meta key), `label` and a translated `description`, eg. "added News; removed Events". `diff_format` is `blocks` when `rendered` holds a [block diff](#block-diffs) and `lines` when it holds the line diff of the raw content. Each rendered diff is a set of `<tr>` rows for a `<table class="diff">`. With `split_view`, the title, excerpt and line-diff content rows have before and after cells; a block diff stays in one column. The line counts cover the content, title and excerpt diffs together, skip blank lines, and are `0` for new and removed content. When `diff_format` is `blocks` the content's lines are the text lines the block diff shows, not lines of the raw markup. When the results are grouped, each change also has `group`, the group key, and `group_label`, a readable name for it: a formatted date, an author's name, or the term names. `time_ago` is a translated relative time for the latest change, eg. "3 hours ago", computed for each response; it is an empty string when the date is unknown. `modified_gmt` is the date of that change in GMT, without a timezone offset (eg. `2026-11-29T15:04:05`), or `null` when unknown. `post_url` and `edit_url` are `null` when there is no URL to give, eg. for a post that no longer exists. `post_title` is the rendered title, like `title.rendered` in the core REST API: it may contain HTML entities and markup, so escape it before inserting it as HTML. When [AI summaries](#ai-summaries) are on, each change also has `ai_summary`: plain text, or `null` until one has been generated. Totals are in the `X-WP-Total` and `X-WP-TotalPages` headers. Requests must be authenticated as a user who can edit the digest's post types.
+The response holds `period`, `group_by`, `mine`, `split_view`, `count`, `total`, `omitted`, an `authors` array and a `changes` array. `count` is the number of changes in this page of results and `total` the number across all pages, after the `post_type` and `author` filters. `omitted` is an upper bound on the changes left out of the digest because a query reached the `revisions_digest_max_posts` limit (see [How a digest is built](#how-a-digest-is-built)); it is counted for the whole site, not just the posts the requester can edit. `authors` lists everyone with a change in the period that the current user can see, before the `post_type` and `author` filters apply, as `id` and `display_name`. Each change has `post_id`, `post_title`, `post_type`, `type` (`modified`, `added` or `removed`), `post_url`, `edit_url`, `revision_url`, `authors`, `time_ago`, `modified_gmt`, the rendered diffs (`rendered`, `title_rendered`, `excerpt_rendered`), `diff_format`, the line counts (`lines_added`, `lines_removed`), `meta_changes` and the review state (`review_key`, `reviewed`). `meta_changes` lists term, featured image and custom field changes, each with `kind` (`terms`, `featured_image` or `meta`), `key` (taxonomy slug, `_thumbnail_id` or meta key), `label` and a translated `description`, eg. "added News; removed Events". `diff_format` is `blocks` when `rendered` holds a [block diff](#block-diffs) and `lines` when it holds the line diff of the raw content. Each rendered diff is a set of `<tr>` rows for a `<table class="diff">`. With `split_view`, the title, excerpt and line-diff content rows have before and after cells; a block diff stays in one column. The line counts cover the content, title and excerpt diffs together, skip blank lines, and are `0` for new and removed content. When `diff_format` is `blocks` the content's lines are the text lines the block diff shows, not lines of the raw markup. When the results are grouped, each change also has `group`, the group key, and `group_label`, a readable name for it: a formatted date, an author's name, or the term names. `time_ago` is a translated relative time for the latest change, eg. "3 hours ago", computed for each response; it is an empty string when the date is unknown. `modified_gmt` is the date of that change in GMT, without a timezone offset (eg. `2026-11-29T15:04:05`), or `null` when unknown. `post_url` and `edit_url` are `null` when there is no URL to give, eg. for a post that no longer exists. `revision_url` opens the revisions screen comparing the first and last revisions in the period; it is `null` for new and removed content and when the user cannot edit the post. `post_title` is the rendered title, like `title.rendered` in the core REST API: it may contain HTML entities and markup, so escape it before inserting it as HTML. When [AI summaries](#ai-summaries) are on, each change also has `ai_summary`: plain text, or `null` until one has been generated. Totals are in the `X-WP-Total` and `X-WP-TotalPages` headers. Requests must be authenticated as a user who can edit the digest's post types.
 
 `reviewed` is `true` when the current user marked the change reviewed in its current state. To set or clear the mark, send the change's `review_key`:
 
@@ -150,15 +160,6 @@ POST /wp-json/revisions-digest/v1/reviewed
 
 `reviewed` defaults to `true`; send `false` to clear the mark. The user must be able to view the digest and edit the post. Cookie-authenticated requests need the `wp_rest` nonce, as for any core endpoint.
 
-### My content
-
-The widget checkbox, the Content Changes filter, the `mine` REST parameter and ability input, and the subscription option all apply the same rule, for the current user (or the subscription's owner):
-
-- **Edited posts** are included when the user wrote the post and at least one of the people credited with the change is someone else. Edits only the user made are left out. A revision saved with no logged-in user, eg. by cron or WP-CLI without `--user`, counts as someone else.
-- **Newly published posts** are included when someone else published them, eg. an editor publishing a post written for the user. Posts the user published, and scheduled posts published by cron, are left out. The plugin records the publisher in the `_revisions_digest_published_by` post meta.
-- **Trashed posts** are included unless the user trashed them. The plugin records who trashed a post in the `_revisions_digest_trashed_by` post meta, and forgets it when the post is restored. A post trashed before 1.2.0 has no record and is included, because losing a post is worth hearing about.
-
-"Wrote" means the post's author, found with WP_Query's `author` argument. Plugins that add co-authors usually extend that argument, so their co-authored posts count too. Use the `revisions_digest_my_content_query_args` filter to change what counts as a user's content, and `revisions_digest_my_content_change` to change which changes are included.
 
 ### Abilities API
 
@@ -204,23 +205,6 @@ wp revisions-digest network --max-sites=50 --format=json
 
 `--format` accepts `table`, `json`, `csv`, `yaml` and `count`.
 
-### Multisite
-
-Each site of a network keeps its own digest, widget, subscriptions and settings. When the plugin is network activated, the network admin dashboard also gets a **Recent Changes Across the Network** widget that lists each site's recent changes, grouped by site, with links to each post's edit screen and to the site's dashboard for the full digest.
-
-A site's digest is never built from the network admin. `switch_to_blog()` does not load a site's own plugins and theme, so post types and `revisions_digest_*` filters they add would be missing and the digest would not match the site's own. Instead:
-
-- Each site builds its digest itself, in a single WP-Cron event on that site (`revisions_digest_build_network_summary`), using its own period, post types, watch list and filters. It is the same cached digest the site's dashboard widget shows.
-- The network widget only reads those cached digests. A site with no current cached digest shows "Building this site's digest..." with a link to its dashboard, the event is scheduled on the site, and the site's cron runner is started (`revisions_digest_network_spawn_cron`, off when `DISABLE_WP_CRON` is set). The widget checks back every few seconds for about a minute.
-- Changes to post types that are only registered by the site's own plugins or theme are left out of the network view, because their edit permissions can't be checked from the network admin. They still appear on the site's own dashboard.
-
-Networks can have thousands of sites, so the widget is built to stay cheap:
-
-- It only looks at the 20 most recently updated active sites with an update in the last month (`revisions_digest_network_max_sites`). Archived, spam and deleted sites are skipped. Core moves a site's `last_updated` date whenever published content of a public post type is saved, published or unpublished.
-- Reading a site's summary is two option reads and one transient read while switched to it. Nothing is diffed in the network admin.
-- Entries are limited to posts the viewer can edit on each site, and up to 5 are listed per site (`revisions_digest_network_entries_per_site`).
-
-The widget needs `manage_network` (`revisions_digest_network_capability`). Network email subscriptions are not supported yet.
 
 ### Webhooks
 
@@ -261,6 +245,24 @@ add_filter(
 	}
 );
 ```
+
+### Multisite
+
+Each site of a network keeps its own digest, widget, subscriptions and settings. When the plugin is network activated, the network admin dashboard also gets a **Recent Changes Across the Network** widget that lists each site's recent changes, grouped by site, with links to each post's edit screen and to the site's dashboard for the full digest.
+
+A site's digest is never built from the network admin. `switch_to_blog()` does not load a site's own plugins and theme, so post types and `revisions_digest_*` filters they add would be missing and the digest would not match the site's own. Instead:
+
+- Each site builds its digest itself, in a single WP-Cron event on that site (`revisions_digest_build_network_summary`), using its own period, post types, watch list and filters. It is the same cached digest the site's dashboard widget shows.
+- The network widget only reads those cached digests. A site with no current cached digest shows "Building this site's digest..." with a link to its dashboard, the event is scheduled on the site, and the site's cron runner is started (`revisions_digest_network_spawn_cron`, off when `DISABLE_WP_CRON` is set). The widget checks back every few seconds for about a minute.
+- Changes to post types that are only registered by the site's own plugins or theme are left out of the network view, because their edit permissions can't be checked from the network admin. They still appear on the site's own dashboard.
+
+Networks can have thousands of sites, so the widget is built to stay cheap:
+
+- It only looks at the 20 most recently updated active sites with an update in the last month (`revisions_digest_network_max_sites`). Archived, spam and deleted sites are skipped. Core moves a site's `last_updated` date whenever published content of a public post type is saved, published or unpublished.
+- Reading a site's summary is two option reads and one transient read while switched to it. Nothing is diffed in the network admin.
+- Entries are limited to posts the viewer can edit on each site, and up to 5 are listed per site (`revisions_digest_network_entries_per_site`).
+
+The widget needs `manage_network` (`revisions_digest_network_capability`). Network email subscriptions are not supported yet.
 
 ## Settings
 
@@ -366,7 +368,7 @@ add_filter( 'revisions_digest_tracked_meta_keys', function ( array $keys, string
 
 Limits:
 
-- Only revisions saved since 1.2.0 have a snapshot. When the oldest revision in a diff has none, no term, image or field changes are listed for that entry.
+- Only revisions saved since 1.1.0 have a snapshot. When the oldest revision in a diff has none, no term, image or field changes are listed for that entry.
 - Snapshots are taken when the revision is saved. A term or field changed without saving the post is picked up by the next revision.
 - On WordPress 6.0 to 6.3, core saves the revision before the block editor's REST request stores terms and the featured image. A snapshot then holds the terms from before that save, so the change shows with the next revision instead, and with `revisions_digest_revision_on_meta_change` on, a term-only change from the block editor writes no revision at all. Saves through `wp_update_post()` (classic editor, quick edit, WP-CLI) are not affected.
 - Adding or removing a taxonomy or meta key from what is tracked is not a change to any post: only taxonomies and keys in both snapshots are compared.
@@ -481,33 +483,35 @@ $changes = \RevisionsDigest\get_digest_with_descriptions( Digest::PERIOD_WEEK, D
 
 | Filter | Purpose |
 | --- | --- |
-| `revisions_digest_post_types` | Change the post types included in the digest. |
-| `revisions_digest_watch` | Change the watch list (`post_ids` and `term_ids`). |
-| `revisions_digest_subscription_scope` | Change the scope an email subscription's digest is built with (`post_types`, `authors`, `watch`, `mine`). Receives the scope and the subscription. It can only narrow the digest. |
-| `revisions_digest_my_content_query_args` | Change the WP_Query arguments that find a user's posts for [My content](#my-content). Receives `[ 'author' => $user_id ]` and the user ID. |
-| `revisions_digest_my_content_change` | Change whether a change belongs in a user's [My content](#my-content) digest. Receives the decision, the change and the user ID. |
-| `revisions_digest_block_diffs` | Return `false` to show the line diff of the raw content instead of the [block diff](#block-diffs). Receives the post ID. |
+| `revisions_digest_ai_summaries_per_run` | How many summaries one cron run may request. Default `5`. |
+| `revisions_digest_ai_summary` | Supply the [AI summary](#ai-summaries) of a change from any model. Return a string, or `null` to use the WordPress AI client. |
+| `revisions_digest_ai_summary_max_chars` | The most characters of title and changed text sent for one summary. Default `6000`. |
 | `revisions_digest_block_diff_max_blocks` | Change how many blocks per side may be left to pair before the line diff is used instead. Default `300`. |
+| `revisions_digest_block_diffs` | Return `false` to show the line diff of the raw content instead of the [block diff](#block-diffs). Receives the post ID. |
+| `revisions_digest_cache_ttl` | Change how long a digest is cached, in seconds. Return `0` to turn caching off. |
 | `revisions_digest_max_posts` | Change how many posts each digest query returns (edited, published and trashed are queried separately). Default `100`, at most the ceiling below. `-1` uses the ceiling. |
 | `revisions_digest_max_posts_ceiling` | Change the most posts each digest query may return, whatever `revisions_digest_max_posts` says. Default `500`. |
-| `revisions_digest_widget_limit` | Change how many changes the dashboard widget shows, from 1 to 100. Default `20`. Other channels are not affected. |
-| `revisions_digest_cache_ttl` | Change how long a digest is cached, in seconds. Return `0` to turn caching off. |
-| `revisions_digest_webhook_payload` | Change the JSON body sent to webhooks. |
-| `revisions_digest_pre_resolve_webhook_host` | Short-circuit the plugin's own DNS lookup when checking a webhook host. Core's URL validation still does its own lookup; if that fails for a host this filter resolved to a public address, the URL is kept as unresolved. Mostly useful in tests. |
-| `revisions_digest_ai_summary` | Supply the [AI summary](#ai-summaries) of a change from any model. Return a string, or `null` to use the WordPress AI client. |
-| `revisions_digest_ai_summaries_per_run` | How many summaries one cron run may request. Default `5`. |
-| `revisions_digest_ai_summary_max_chars` | The most characters of title and changed text sent for one summary. Default `6000`. |
-| `revisions_digest_tracked_taxonomies` | Change the taxonomies whose term changes are shown, per post type. Default: public taxonomies with an admin UI. |
-| `revisions_digest_revision_on_meta_change` | Return `true` to write a revision when a save changes only terms, the featured image or tracked custom fields. Default `false`, because those revisions count towards `WP_POST_REVISIONS`. |
-| `revisions_digest_tracked_meta_keys` | Change the custom fields whose changes are shown, per post type. Default: unprotected meta registered with `revisions_enabled`. |
-| `revisions_digest_view_capability` | Change the capabilities that allow seeing the widget, Content Changes screen, RSS feed and REST endpoint. Default: the `edit_posts` capability of each post type in the digest. |
-| `revisions_digest_screen_per_page` | Change the number of changes per page on the Content Changes screen. Default `10`, between 1 and 100. |
-| `revisions_digest_network_enabled` | Turn the network digest on or off. Default: on when the plugin is network activated. |
+| `revisions_digest_max_subscriptions_per_user` | Change how many email subscriptions each user may have. Receives the limit and the user ID. Default `5`. |
+| `revisions_digest_my_content_change` | Change whether a change belongs in a user's [My content](#my-content) digest. Receives the decision, the change and the user ID. |
+| `revisions_digest_my_content_query_args` | Change the WP_Query arguments that find a user's posts for [My content](#my-content). Receives `[ 'author' => $user_id ]` and the user ID. |
 | `revisions_digest_network_capability` | Change the capability needed for the network widget. Default: `manage_network`. |
-| `revisions_digest_network_max_sites` | Change how many of the most recently updated sites the network digest covers. Default: 20. |
+| `revisions_digest_network_enabled` | Turn the network digest on or off. Default: on when the plugin is network activated. |
 | `revisions_digest_network_entries_per_site` | Change how many changes the network widget lists per site. Default: 5. |
+| `revisions_digest_network_max_sites` | Change how many of the most recently updated sites the network digest covers. Default: 20. |
 | `revisions_digest_network_site_query_args` | Change the `get_sites()` arguments that pick the sites in the network digest. |
 | `revisions_digest_network_spawn_cron` | Whether to start a site's cron runner after asking it to build its digest for the network view. Default: true unless `DISABLE_WP_CRON` is set. |
+| `revisions_digest_post_types` | Change the post types included in the digest. |
+| `revisions_digest_pre_resolve_webhook_host` | Short-circuit the plugin's own DNS lookup when checking a webhook host. Core's URL validation still does its own lookup; if that fails for a host this filter resolved to a public address, the URL is kept as unresolved. Mostly useful in tests. |
+| `revisions_digest_revision_on_meta_change` | Return `true` to write a revision when a save changes only terms, the featured image or tracked custom fields. Default `false`, because those revisions count towards `WP_POST_REVISIONS`. |
+| `revisions_digest_screen_per_page` | Change the number of changes per page on the Content Changes screen. Default `10`, between 1 and 100. |
+| `revisions_digest_subscription_scope` | Change the scope an email subscription's digest is built with (`post_types`, `authors`, `watch`, `mine`). Receives the scope and the subscription. It can only narrow the digest. |
+| `revisions_digest_test_email_throttle` | Change how many seconds **Send Test** waits between emails, per user and per subscription. Receives the seconds, the subscription ID and the user ID. Default `60`. |
+| `revisions_digest_tracked_meta_keys` | Change the custom fields whose changes are shown, per post type. Default: unprotected meta registered with `revisions_enabled`. |
+| `revisions_digest_tracked_taxonomies` | Change the taxonomies whose term changes are shown, per post type. Default: public taxonomies with an admin UI. |
+| `revisions_digest_view_capability` | Change the capabilities that allow seeing the widget, Content Changes screen, RSS feed and REST endpoint. Default: the `edit_posts` capability of each post type in the digest. |
+| `revisions_digest_watch` | Change the watch list (`post_ids` and `term_ids`). |
+| `revisions_digest_webhook_payload` | Change the JSON body sent to webhooks. |
+| `revisions_digest_widget_limit` | Change how many changes the dashboard widget shows, from 1 to 100. Default `20`. Other channels are not affected. |
 
 ## Requirements
 

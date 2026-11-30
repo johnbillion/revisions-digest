@@ -24,7 +24,7 @@ use WP_Text_Diff_Renderer_Table;
  * attribute changes are described in words, and blocks with no partner are
  * reported as added, removed or moved.
  *
- * @since 1.2.0
+ * @since 1.1.0
  */
 final class Block_Diff {
 
@@ -32,21 +32,21 @@ final class Block_Diff {
 	 * Default cap on the blocks each side may have left to pair after the
 	 * unchanged blocks at the start and end are set aside.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 */
 	const DEFAULT_MAX_BLOCKS = 300;
 
 	/**
 	 * Lowest word overlap for two blocks of the same type to count as one edited block.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 */
 	const SIMILARITY_THRESHOLD = 0.3;
 
 	/**
 	 * Longest attribute value shown in a description, in characters.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 */
 	const MAX_VALUE_LENGTH = 80;
 
@@ -55,7 +55,7 @@ final class Block_Diff {
 	 *
 	 * The attachment ID changes with the image source, which is reported instead.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @var string[]
 	 */
@@ -64,7 +64,7 @@ final class Block_Diff {
 	/**
 	 * Whether block diffs are on for a post.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @param int $post_id Post ID.
 	 * @return bool
@@ -74,9 +74,9 @@ final class Block_Diff {
 		 * Filters whether a post's content changes are shown as a block diff.
 		 *
 		 * Return false to show the line diff of the raw post content, as
-		 * before 1.2.0. Content without blocks always uses the line diff.
+		 * before 1.1.0. Content without blocks always uses the line diff.
 		 *
-		 * @since 1.2.0
+		 * @since 1.1.0
 		 *
 		 * @param bool $enabled Whether to use the block diff. Default true.
 		 * @param int  $post_id Post ID.
@@ -87,7 +87,7 @@ final class Block_Diff {
 	/**
 	 * Render the block diff of two versions of post content as table rows.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @param string $before Earlier post content.
 	 * @param string $after  Later post content.
@@ -107,7 +107,7 @@ final class Block_Diff {
 	 * The text diffs let callers count the lines shown, so line counts agree
 	 * with the rendered rows.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @param string $before Earlier post content.
 	 * @param string $after  Later post content.
@@ -150,7 +150,7 @@ final class Block_Diff {
 	/**
 	 * Compare two versions of post content block by block.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @param string $before Earlier post content.
 	 * @param string $after  Later post content.
@@ -191,7 +191,7 @@ final class Block_Diff {
 	/**
 	 * Flatten a block tree into a list in document order.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @param array[] $blocks       Parsed blocks.
 	 * @param int     $parent_index Index of the parent entry, or -1 at the top level.
@@ -256,7 +256,7 @@ final class Block_Diff {
 	/**
 	 * Get a block's own markup, leaving out its inner blocks.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @param array $block Parsed block.
 	 * @return string
@@ -283,7 +283,7 @@ final class Block_Diff {
 	 * Classic content and Custom HTML blocks keep their markup, as in the line
 	 * diff. Other blocks are reduced to their visible text.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @param string $name Block name, or an empty string for classic content.
 	 * @param string $html The block's own markup.
@@ -312,7 +312,7 @@ final class Block_Diff {
 	/**
 	 * Get the lowercase words in a block's text, for similarity scoring.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @param string[] $lines Text lines.
 	 * @return array<string, true>
@@ -326,7 +326,7 @@ final class Block_Diff {
 	/**
 	 * Flatten nested attributes to dotted paths with string values.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @param array  $attrs  Block attributes.
 	 * @param string $prefix Path of the parent attribute.
@@ -363,7 +363,7 @@ final class Block_Diff {
 	 * Blocks such as Image keep these in their HTML rather than in their
 	 * attributes, so they are compared like attributes.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @param string $html The block's own markup.
 	 * @return array<string, string> Values keyed '@src', '@href' and '@alt'.
@@ -402,7 +402,7 @@ final class Block_Diff {
 	/**
 	 * Get a block's display title.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @param string $name Block name, or an empty string for classic content.
 	 * @return string
@@ -426,7 +426,7 @@ final class Block_Diff {
 	/**
 	 * Pair the blocks of the two sides.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @param array[] $left  Earlier entries.
 	 * @param array[] $right Later entries.
@@ -465,7 +465,7 @@ final class Block_Diff {
 		 * Unchanged blocks at the start and end of the content do not count.
 		 * Above the cap the line diff is used, which keeps long posts cheap.
 		 *
-		 * @since 1.2.0
+		 * @since 1.1.0
 		 *
 		 * @param int $max_blocks Maximum blocks per side. Default 300.
 		 */
@@ -606,7 +606,7 @@ final class Block_Diff {
 	 *
 	 * Two blocks without text, such as two images, score 1.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @param array<string, true> $left  Earlier words.
 	 * @param array<string, true> $right Later words.
@@ -628,7 +628,7 @@ final class Block_Diff {
 	 * that took their place. A block added or removed with its parent is
 	 * folded into the parent's entry.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @param array[] $left  Earlier entries.
 	 * @param array[] $right Later entries.
@@ -730,7 +730,7 @@ final class Block_Diff {
 	 *
 	 * Without this an added or removed image would show only its heading.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @param array $entry Flattened entry.
 	 * @return string[]
@@ -756,7 +756,7 @@ final class Block_Diff {
 	/**
 	 * Find the nearest ancestor of an entry that is in a set of entries.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @param int     $index   Entry index.
 	 * @param array[] $entries All entries on that side.
@@ -785,7 +785,7 @@ final class Block_Diff {
 	/**
 	 * Build one change record.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @param string   $type   Change type.
 	 * @param string   $label  Block label.
@@ -804,7 +804,7 @@ final class Block_Diff {
 	/**
 	 * Describe the attribute changes between two blocks in words.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @param array<string, string> $old_attrs Earlier flattened attributes.
 	 * @param array<string, string> $new_attrs Later flattened attributes.
@@ -846,7 +846,7 @@ final class Block_Diff {
 	/**
 	 * Get a readable name for an attribute path.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @param string $path Dotted attribute path, eg. "style.color.background".
 	 * @return string
@@ -877,7 +877,7 @@ final class Block_Diff {
 	/**
 	 * Shorten a value for display.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @param string $value Value.
 	 * @return string
@@ -893,7 +893,7 @@ final class Block_Diff {
 	/**
 	 * Render one change as table rows.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @param array                       $change   Change record.
 	 * @param WP_Text_Diff_Renderer_Table $renderer  Renderer for the text lines.

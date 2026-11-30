@@ -8,7 +8,7 @@
  * as before scopes existed.
  *
  * @package revisions-digest
- * @since   1.2.0
+ * @since   1.1.0
  */
 
 declare( strict_types=1 );
@@ -26,14 +26,14 @@ use WP_User;
 /**
  * Most items each list in a subscription scope may hold.
  *
- * @since 1.2.0
+ * @since 1.1.0
  */
 const SCOPE_MAX_ITEMS = 50;
 
 /**
  * Get an empty subscription scope.
  *
- * @since 1.2.0
+ * @since 1.1.0
  *
  * @return array{post_types: string[], authors: int[], post_ids: int[], term_ids: int[], mine: bool} The empty scope.
  */
@@ -54,7 +54,7 @@ function get_empty_subscription_scope(): array {
  * permissions; {@see get_subscription_digest_scope()} does that when a digest
  * is built.
  *
- * @since 1.2.0
+ * @since 1.1.0
  *
  * @param mixed $subscription The subscription data.
  * @return array{post_types: string[], authors: int[], post_ids: int[], term_ids: int[], mine: bool} The scope.
@@ -85,7 +85,7 @@ function get_subscription_scope( $subscription ): array {
 /**
  * Determine whether a subscription scope narrows the digest at all.
  *
- * @since 1.2.0
+ * @since 1.1.0
  *
  * @param array<string, mixed> $scope A scope from {@see get_subscription_scope()}.
  * @return bool Whether every part of the scope is empty.
@@ -106,7 +106,7 @@ function is_subscription_scope_empty( array $scope ): bool {
  * A subscription can only narrow the digest, so the choices are the site-wide
  * digest post types the user can edit.
  *
- * @since 1.2.0
+ * @since 1.1.0
  *
  * @param int $user_id The user ID.
  * @return array<string, string> Post type labels keyed by slug.
@@ -129,7 +129,7 @@ function get_scope_post_type_choices( int $user_id ): array {
 /**
  * Get the users a subscription can be limited to.
  *
- * @since 1.2.0
+ * @since 1.1.0
  *
  * @return array<int, string> Display names keyed by user ID.
  */
@@ -162,7 +162,7 @@ function get_scope_author_choices(): array {
  * view the digest. Anyone else is refused, so a scope cannot be used to look
  * up the display name of an arbitrary user ID.
  *
- * @since 1.2.0
+ * @since 1.1.0
  *
  * @param int $user_id The user ID.
  * @return bool Whether the user may be picked.
@@ -179,7 +179,7 @@ function is_scope_author_allowed( int $user_id ): bool {
  * The term must be in a public taxonomy whose terms the owner can assign, so
  * internal taxonomies such as navigation menus are left out.
  *
- * @since 1.2.0
+ * @since 1.1.0
  *
  * @param int $term_id  The term ID.
  * @param int $owner_id The ID of the user who owns the subscription.
@@ -206,7 +206,7 @@ function is_scope_term_allowed( int $term_id, int $owner_id ): bool {
  * submitted form and silently dropped. Dropping them could widen the
  * subscription back to the site-wide setting, so they are carried over.
  *
- * @since 1.2.0
+ * @since 1.1.0
  *
  * @param array<string, mixed> $submitted The submitted scope, from {@see get_submitted_subscription_scope()}.
  * @param array<string, mixed> $stored    The stored scope, from {@see get_subscription_scope()}.
@@ -236,7 +236,7 @@ function keep_hidden_scope_values( array $submitted, array $stored, int $viewer_
 /**
  * Split a submitted list into its items.
  *
- * @since 1.2.0
+ * @since 1.1.0
  *
  * @param mixed $value An array, or a comma-separated string.
  * @return string[] The trimmed, non-empty items.
@@ -266,7 +266,7 @@ function split_scope_list( $value ): array {
 /**
  * Parse a submitted list of IDs.
  *
- * @since 1.2.0
+ * @since 1.1.0
  *
  * @param mixed $value An array, or a comma-separated string.
  * @return int[]|null The IDs, or null if an item is not a positive whole number.
@@ -298,7 +298,7 @@ function parse_scope_ids( $value ): ?array {
  * demoted, does not block an unrelated change. Such items never widen the
  * digest: they match nothing the owner cannot see.
  *
- * @since 1.2.0
+ * @since 1.1.0
  *
  * @param mixed                $value    The submitted scope: `post_types`, `authors`, `post_ids` and
  *                                       `term_ids`, each an array or a comma-separated string.
@@ -396,7 +396,7 @@ function sanitize_subscription_scope( $value, int $owner_id, array $stored = [] 
  * the scope was saved; a scope whose post types are all gone includes nothing
  * rather than widening to the site-wide types.
  *
- * @since 1.2.0
+ * @since 1.1.0
  *
  * @param array<mixed> $subscription The subscription data.
  * @return array<string, mixed> The digest scope.
@@ -434,7 +434,7 @@ function get_subscription_digest_scope( array $subscription ): array {
 	 * the site-wide watch list still applies, and the digest is still limited
 	 * to posts the owner can edit.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @param array<string, mixed> $digest_scope The digest scope: `post_types`, `authors` and `watch`.
 	 * @param array<mixed>         $subscription The subscription data.
@@ -458,7 +458,7 @@ function get_subscription_digest_scope( array $subscription ): array {
 /**
  * Describe a subscription's scope in a few words.
  *
- * @since 1.2.0
+ * @since 1.1.0
  *
  * @param mixed $subscription The subscription data.
  * @return string The description.
@@ -506,7 +506,7 @@ function get_subscription_scope_summary( $subscription ): string {
 /**
  * Read a subscription scope from submitted form fields.
  *
- * @since 1.2.0
+ * @since 1.1.0
  *
  * @param array<mixed> $fields The submitted fields, unslashed.
  * @return array<string, mixed>|null The raw scope for sanitize_subscription_scope(),
@@ -528,7 +528,7 @@ function get_submitted_subscription_scope( array $fields ): ?array {
 /**
  * Render the scope fields of a subscription form.
  *
- * @since 1.2.0
+ * @since 1.1.0
  *
  * @param string $prefix The prefix for the field IDs.
  * @return void
@@ -579,7 +579,7 @@ function render_subscription_scope_fields( string $prefix ): void {
 /**
  * Get the subscription fields returned to the widget after a save.
  *
- * @since 1.2.0
+ * @since 1.1.0
  *
  * @param array<mixed> $subscription The stored subscription.
  * @return array<string, mixed> The email, frequency, scope and scope summary.

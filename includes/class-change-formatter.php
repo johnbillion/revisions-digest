@@ -15,7 +15,7 @@ defined( 'ABSPATH' ) || exit;
  * Turns digest changes into the items returned by the REST API and the
  * get-digest ability, so both describe a change the same way.
  *
- * @since 1.2.0
+ * @since 1.1.0
  */
 final class Change_Formatter {
 
@@ -24,7 +24,7 @@ final class Change_Formatter {
 	 *
 	 * Changes from a grouped digest are tagged with their group key.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @param array<int|string, mixed> $changes Changes from Digest::get_changes(), flat or grouped.
 	 * @return list<array<mixed>> Flat list of changes.
@@ -59,7 +59,7 @@ final class Change_Formatter {
 	/**
 	 * Format a list of changes.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @param array<array<mixed>> $changes  Flat list of changes.
 	 * @param string              $group_by Optional. How the changes are grouped. Default 'post'.
@@ -79,7 +79,7 @@ final class Change_Formatter {
 	/**
 	 * Format a single change.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @param array<mixed> $change   A change from the digest.
 	 * @param string       $group_by Optional. How the changes are grouped, used to name the group. Default 'post'.
@@ -170,7 +170,7 @@ final class Change_Formatter {
 	/**
 	 * Get a change's date as an RFC 3339 GMT date.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @param array<mixed> $change A change from the digest.
 	 * @return string|null GMT date without a timezone offset, or null when unknown.
@@ -188,7 +188,7 @@ final class Change_Formatter {
 	/**
 	 * Shape term, featured image and custom field changes for a response.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @param array<mixed> $meta_changes Changes from {@see Meta_Changes::get_changes()}.
 	 * @return list<array<string, string>> Changes with a translated description each.
@@ -222,7 +222,7 @@ final class Change_Formatter {
 	/**
 	 * Get the JSON schema of a change item.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @return array<string, mixed> Schema of one item returned by format().
 	 */
@@ -367,7 +367,7 @@ final class Change_Formatter {
 	/**
 	 * Get the site's date format.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @return string The date format, or a default when the option is not a string.
 	 */
@@ -380,7 +380,7 @@ final class Change_Formatter {
 	/**
 	 * Get a readable name for a group key.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @param string $group_by The grouping method.
 	 * @param string $group    The group key: a date, a user ID or a list of term names.

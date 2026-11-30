@@ -92,15 +92,15 @@ class Digest {
 	 * by {@see Digest::record_publisher()}. Zero when no user was logged in,
 	 * eg. a scheduled post published by cron.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 */
 	const PUBLISHED_BY_META = '_revisions_digest_published_by';
 
 	/**
 	 * Post meta key holding the ID of the user who trashed a post, recorded by
-	 * {@see Digest::record_trasher()}. Missing for posts trashed before 1.2.0.
+	 * {@see Digest::record_trasher()}. Missing for posts trashed before 1.1.0.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 */
 	const TRASHED_BY_META = '_revisions_digest_trashed_by';
 
@@ -137,7 +137,7 @@ class Digest {
 	/**
 	 * Narrower scope for this digest, normalized by {@see Digest::normalize_scope()}.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @var array{post_types: string[]|null, authors: int[], watch: array{post_ids: int[], term_ids: int[]}|null, mine: int}
 	 */
@@ -166,7 +166,7 @@ class Digest {
 	/**
 	 * Constructor
 	 *
-	 * @since 1.2.0 Added the `$scope` parameter.
+	 * @since 1.1.0 Added the `$scope` parameter.
 	 *
 	 * @param string       $period    Time period (day, week, month). Unknown values fall back to week.
 	 * @param string       $group_by  How to group results. Unknown values fall back to post.
@@ -197,7 +197,7 @@ class Digest {
 	 * - `mine`: a user ID. Only changes to that user's posts are kept, see
 	 *   {@see Digest::apply_my_content_filter()}. Zero or missing means any post.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @param array<mixed> $scope The scope to normalize.
 	 * @return array{post_types: string[]|null, authors: int[], watch: array{post_ids: int[], term_ids: int[]}|null, mine: int} The normalized scope.
@@ -227,7 +227,7 @@ class Digest {
 	/**
 	 * Turn a list of IDs into sorted, unique positive integers.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @param mixed $ids The IDs.
 	 * @return int[] The IDs.
@@ -250,7 +250,7 @@ class Digest {
 	/**
 	 * Get the post types this digest queries.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @return string[] Post type slugs. Empty when the scope leaves none.
 	 */
@@ -283,7 +283,7 @@ class Digest {
 	 *                                        With a block diff, the content's lines are
 	 *                                        the text lines the block diff shows.
 	 *         @type array[]   $meta_changes  Term, featured image and custom field changes. See
-	 *                                        {@see Meta_Changes::get_changes()}. Since 1.2.0.
+	 *                                        {@see Meta_Changes::get_changes()}. Since 1.1.0.
 	 *     }
 	 * }
 	 * @phpstan-return RevisionsDigestChanges
@@ -840,7 +840,7 @@ class Digest {
 	 * Uses WP_Query's `author` argument, which plugins that add co-authors
 	 * commonly extend, so their posts count as the user's too.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @return array<string, mixed> WP_Query arguments, empty when the scope has no `mine` user.
 	 */
@@ -857,7 +857,7 @@ class Digest {
 		 * Use it to decide what counts as a user's content, for example posts
 		 * a custom authorship plugin credits to them.
 		 *
-		 * @since 1.2.0
+		 * @since 1.1.0
 		 *
 		 * @param array<string, mixed> $args    WP_Query arguments. Default `[ 'author' => $user_id ]`.
 		 * @param int                  $user_id The user whose content the digest is limited to.
@@ -888,10 +888,10 @@ class Digest {
 	 *   editor publishing a post written for the user. When the user published
 	 *   it, or no user did (a scheduled post), it is left out.
 	 * - A trashed post is kept unless the user trashed it. When nobody is
-	 *   recorded, as for posts trashed before 1.2.0, it is kept, because losing
+	 *   recorded, as for posts trashed before 1.1.0, it is kept, because losing
 	 *   a post is worth hearing about.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @param array<int, array<mixed>> $changes Flat list of changes, already limited to the user's posts.
 	 * @return array<int, array<mixed>> The matching changes.
@@ -927,7 +927,7 @@ class Digest {
 					/**
 					 * Filters whether a change belongs in a user's "my content" digest.
 					 *
-					 * @since 1.2.0
+					 * @since 1.1.0
 					 *
 					 * @param bool         $include Whether the change is included.
 					 * @param array<mixed> $change  The change entry.
@@ -945,7 +945,7 @@ class Digest {
 	 * A modified post matches when any of the authors credited with the change
 	 * is in the scope; an added or removed post when its author is.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @param array<int, array<mixed>> $changes Flat list of changes.
 	 * @return array<int, array<mixed>> The matching changes.
@@ -1187,7 +1187,7 @@ class Digest {
 	 * The site-wide watch list applies first, then the scope's own, so a scope
 	 * can only narrow the site-wide list.
 	 *
-	 * @since 1.2.0 Also applies the scope's watch list.
+	 * @since 1.1.0 Also applies the scope's watch list.
 	 *
 	 * @param int[] $ids Candidate post IDs.
 	 * @return int[] The IDs, filtered to the watch lists that are set.
@@ -1205,7 +1205,7 @@ class Digest {
 	/**
 	 * Keep the post IDs on a watch list.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @param int[]                                   $ids   Candidate post IDs.
 	 * @param array{post_ids: int[], term_ids: int[]} $watch Watched post and term IDs.
@@ -1253,7 +1253,7 @@ class Digest {
 	 * set, the query is limited to the posts on both.
 	 *
 	 * @since 1.1.0
-	 * @since 1.2.0 Also applies the scope's watch list.
+	 * @since 1.1.0 Also applies the scope's watch list.
 	 *
 	 * @return array<string, mixed> WP_Query arguments, empty when nothing is watched.
 	 */
@@ -1279,7 +1279,7 @@ class Digest {
 	/**
 	 * Get the IDs of the posts on a watch list, including the posts in its terms.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @param array{post_ids: int[], term_ids: int[]} $watch Watched post and term IDs.
 	 * @return int[] The post IDs.
@@ -1305,7 +1305,7 @@ class Digest {
 	/**
 	 * Get the query arguments that limit a digest query to one watch list.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @param array{post_ids: int[], term_ids: int[]} $watch Watched post and term IDs.
 	 * @return array<string, mixed> WP_Query arguments, empty when nothing is watched.
@@ -1561,7 +1561,7 @@ class Digest {
 	 * The arguments are checked rather than typed because other code fires
 	 * transition_post_status too, not always with what core passes.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @param mixed $new_status The new post status.
 	 * @param mixed $old_status The old post status.
@@ -1583,7 +1583,7 @@ class Digest {
 	/**
 	 * Record who trashed a post, for "my content".
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @param mixed $post_id The post ID.
 	 * @return void
@@ -1601,7 +1601,7 @@ class Digest {
 	/**
 	 * Forget who trashed a post once it is restored.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @param mixed $post_id The post ID.
 	 * @return void
@@ -1960,7 +1960,7 @@ class Digest {
 	 * split view, so the diffs are rebuilt from the entry's two revisions. A
 	 * block diff has no split layout, so content shown as one is kept as is.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @param array<mixed> $change     A change entry from {@see Digest::get_changes()}.
 	 * @param bool         $split_view Whether to render the before and after side by side.

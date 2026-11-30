@@ -26,28 +26,28 @@ use WP_Post;
  * filter supplies nothing. Summaries are generated in the background, stored
  * per pair of revisions and only read when a digest is rendered.
  *
- * @since 1.2.0
+ * @since 1.1.0
  */
 final class AI_Summaries {
 
 	/**
 	 * Option that turns the feature on.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 */
 	const OPTION = 'revisions_digest_ai_summaries';
 
 	/**
 	 * Post meta holding a post's stored summaries, keyed by revision pair.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 */
 	const META_KEY = '_revisions_digest_ai_summary';
 
 	/**
 	 * Option holding the revision pairs waiting for a summary.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 */
 	const QUEUE_OPTION = 'revisions_digest_ai_summary_queue';
 
@@ -56,49 +56,49 @@ final class AI_Summaries {
 	 * "yes" or "no". Refreshed in the background and on the settings screen,
 	 * so displaying a digest never asks the client.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 */
 	const SUPPORT_OPTION = 'revisions_digest_ai_client_supported';
 
 	/**
 	 * Longest title sent, in characters.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 */
 	const MAX_TITLE_LENGTH = 200;
 
 	/**
 	 * Cron event that works through the queue.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 */
 	const CRON_HOOK = 'revisions_digest_generate_ai_summaries';
 
 	/**
 	 * Summaries kept per post. Older pairs are dropped first.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 */
 	const MAX_STORED = 10;
 
 	/**
 	 * Pairs the queue holds at most.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 */
 	const MAX_QUEUED = 100;
 
 	/**
 	 * Seconds before a failed pair is tried again (six hours).
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 */
 	const RETRY_AFTER = 21600;
 
 	/**
 	 * Longest summary kept, in characters.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 */
 	const MAX_SUMMARY_LENGTH = 300;
 
@@ -113,7 +113,7 @@ final class AI_Summaries {
 	/**
 	 * Register hooks.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 */
 	public static function init(): void {
 		add_action( 'admin_init', [ self::class, 'register_setting' ] );
@@ -133,7 +133,7 @@ final class AI_Summaries {
 	/**
 	 * Whether an administrator has turned summaries on.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 */
 	public static function is_enabled(): bool {
 		return (bool) get_option( self::OPTION, false );
@@ -142,7 +142,7 @@ final class AI_Summaries {
 	/**
 	 * Whether the WordPress AI client is available and allowed.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 */
 	public static function core_client_available(): bool {
 		return function_exists( 'wp_ai_client_prompt' ) && function_exists( 'wp_supports_ai' ) && wp_supports_ai();
@@ -154,7 +154,7 @@ final class AI_Summaries {
 	 * Asking the client can be slow, so the answer is cached in an option and
 	 * only refreshed in the background or on the settings screen.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @param bool $refresh Whether to ask the client instead of using the cached answer.
 	 */
@@ -181,7 +181,7 @@ final class AI_Summaries {
 	/**
 	 * Whether anything can produce a summary.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 */
 	public static function has_provider(): bool {
 		return has_filter( 'revisions_digest_ai_summary' ) || self::core_client_supported();
@@ -193,7 +193,7 @@ final class AI_Summaries {
 	 * Every display and generation path checks this, so the digest is
 	 * unchanged while it is false.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 */
 	public static function is_active(): bool {
 		return self::is_enabled() && self::has_provider();
@@ -208,7 +208,7 @@ final class AI_Summaries {
 	 * generated straight away, within the per-run limit, so those deliveries
 	 * include it.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @param array<mixed> $change A change entry from the digest.
 	 * @return string|null The summary, or null when there is none yet.
@@ -247,7 +247,7 @@ final class AI_Summaries {
 	 *
 	 * Only edited posts have a summary. Added and removed entries have no diff.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @param array<mixed> $change A change entry from the digest.
 	 * @return array{post_id: int, earliest: int, latest: int, key: string}|null The pair, or null.
@@ -279,7 +279,7 @@ final class AI_Summaries {
 	 * A failure is stored as an empty summary, so the pair is not retried
 	 * until the retry delay has passed.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @param int $post_id     The post ID.
 	 * @param int $earliest_id The revision the change starts from.
@@ -328,7 +328,7 @@ final class AI_Summaries {
 	/**
 	 * Build what is sent to the provider for one change.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @param WP_Post $post     The post.
 	 * @param WP_Post $earliest The revision the change starts from.
@@ -367,13 +367,13 @@ final class AI_Summaries {
 	/**
 	 * Get the most characters of title and changed text sent for one summary.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 */
 	public static function get_max_chars(): int {
 		/**
 		 * Filters the most characters of title and changed text sent for one summary.
 		 *
-		 * @since 1.2.0
+		 * @since 1.1.0
 		 *
 		 * @param int $max_chars Default 6000.
 		 */
@@ -400,7 +400,7 @@ final class AI_Summaries {
 	 * Tags and block comments are stripped and unchanged lines are left out,
 	 * so only the text that changed is sent.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @param WP_Post $earliest  The revision the change starts from.
 	 * @param WP_Post $latest    The revision the change ends at.
@@ -473,7 +473,7 @@ final class AI_Summaries {
 		 * the WordPress AI client, when the site has one configured. Runs in the
 		 * background, never while a digest is displayed.
 		 *
-		 * @since 1.2.0
+		 * @since 1.1.0
 		 *
 		 * @param string|null $summary Default null.
 		 * @param array       $context {
@@ -627,7 +627,7 @@ final class AI_Summaries {
 	/**
 	 * Get how many summaries one request or cron run may generate.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 */
 	public static function get_per_run_limit(): int {
 		/**
@@ -635,7 +635,7 @@ final class AI_Summaries {
 		 *
 		 * The rest wait for the next run, a minute later.
 		 *
-		 * @since 1.2.0
+		 * @since 1.1.0
 		 *
 		 * @param int $limit Default 5.
 		 */
@@ -650,7 +650,7 @@ final class AI_Summaries {
 	 * Hooked to its own cron event and, ahead of the deliveries, to the
 	 * hourly digest event.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 */
 	public static function run(): void {
 		if ( ! self::is_enabled() ) {
@@ -675,7 +675,7 @@ final class AI_Summaries {
 	 * Uses the digest for the configured period, which is what the widget,
 	 * feed and webhooks show by default.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 */
 	public static function scan(): void {
 		$queue = self::get_queue();
@@ -773,7 +773,7 @@ final class AI_Summaries {
 	 * Saves are write requests already, so this is where the job is woken
 	 * instead of when a digest is displayed.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @param int|string $post_id The post ID.
 	 * @param mixed      $post    The post.
@@ -791,7 +791,7 @@ final class AI_Summaries {
 	 *
 	 * Schedules another run a minute later while pairs remain.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 */
 	public static function process_queue(): void {
 		$queue = self::get_queue();
@@ -837,7 +837,7 @@ final class AI_Summaries {
 	 * Start the background job when summaries are turned on, and stop it
 	 * when they are turned off.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @param mixed $old_value The previous value.
 	 * @param mixed $value     The new value.
@@ -857,7 +857,7 @@ final class AI_Summaries {
 	/**
 	 * Start the background job when the setting is first saved as on.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @param string $option The option name.
 	 * @param mixed  $value  The value.
@@ -872,7 +872,7 @@ final class AI_Summaries {
 	 * The summary is model output, so it is escaped as plain text and labelled
 	 * as AI-generated.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @param array<mixed> $change A change entry from the digest.
 	 * @param string       $style  Optional inline style, for email.
@@ -895,7 +895,7 @@ final class AI_Summaries {
 	/**
 	 * Print a change's summary.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @param array<mixed> $change A change entry from the digest.
 	 * @param string       $style  Optional inline style, for email.
@@ -907,7 +907,7 @@ final class AI_Summaries {
 	/**
 	 * Add a change's summary to a REST API item, when summaries are active.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @param array<string, mixed> $item   The response item.
 	 * @param array<mixed>         $change A change entry from the digest.
@@ -927,7 +927,7 @@ final class AI_Summaries {
 	/**
 	 * Add the summary property to the REST API item schema, when summaries are active.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @param array<string, mixed> $properties The item schema properties.
 	 * @return array<string, mixed> The properties.
@@ -946,7 +946,7 @@ final class AI_Summaries {
 	/**
 	 * Add summaries to the webhook payload, when summaries are active.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 *
 	 * @param mixed $payload The payload.
 	 * @param mixed $changes The digest changes it was built from.
@@ -981,7 +981,7 @@ final class AI_Summaries {
 	/**
 	 * Register the setting on the Reading screen.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 */
 	public static function register_setting(): void {
 		register_setting(
@@ -1006,7 +1006,7 @@ final class AI_Summaries {
 	/**
 	 * Render the setting.
 	 *
-	 * @since 1.2.0
+	 * @since 1.1.0
 	 */
 	public static function render_setting(): void {
 		$enabled = self::is_enabled();

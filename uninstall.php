@@ -121,6 +121,50 @@ function uninstall(): void {
 		uninstall_site();
 		restore_current_blog();
 	}
+
+	uninstall_network();
+}
+
+/**
+ * Removes the network digest's data, stored once for the whole network.
+ *
+ * The network widget remembers the sites it showed each super admin in a
+ * site transient named after the user, so they can only be found by prefix.
+ * The prefix is spelled out because the plugin's classes are not loaded
+ * during uninstall. Lists held in an external object cache expire within
+ * 15 minutes.
+ *
+ * @since 1.1.0
+ */
+function uninstall_network(): void {
+	/**
+	 * WordPress database abstraction object.
+	 *
+	 * @var \wpdb $wpdb
+	 */
+	global $wpdb;
+
+	$prefixes = [
+		'_site_transient_revisions_digest_network_shown_',
+		'_site_transient_timeout_revisions_digest_network_shown_',
+	];
+
+	foreach ( $prefixes as $prefix ) {
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		$keys = $wpdb->get_col(
+			$wpdb->prepare(
+				"SELECT meta_key FROM {$wpdb->sitemeta} WHERE site_id = %d AND meta_key LIKE %s",
+				get_current_network_id(),
+				$wpdb->esc_like( $prefix ) . '%'
+			)
+		);
+
+		foreach ( $keys as $key ) {
+			if ( is_string( $key ) ) {
+				delete_site_option( $key );
+			}
+		}
+	}
 }
 
 uninstall();
