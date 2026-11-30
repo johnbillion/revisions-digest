@@ -64,6 +64,8 @@ final class Change_Formatter {
 	 * @param array<array<mixed>> $changes  Flat list of changes.
 	 * @param string              $group_by Optional. How the changes are grouped. Default 'post'.
 	 * @return list<array<string, mixed>> Formatted change items.
+	 *
+	 * @phpstan-return list<RevisionsDigestItem>
 	 */
 	public static function format_all( array $changes, string $group_by = Digest::GROUP_BY_POST ): array {
 		$items = [];
@@ -82,6 +84,8 @@ final class Change_Formatter {
 	 * @param array<mixed> $change   A change from the digest.
 	 * @param string       $group_by Optional. How the changes are grouped, used to name the group. Default 'post'.
 	 * @return array<string, mixed> The change item, as described by get_item_schema().
+	 *
+	 * @phpstan-return RevisionsDigestItem
 	 */
 	public static function format( array $change, string $group_by = Digest::GROUP_BY_POST ): array {
 		$post_id = is_numeric( $change['post_id'] ?? null ) ? (int) $change['post_id'] : 0;

@@ -1,5 +1,9 @@
 parameters:
-	level: 5
+	level: 6
+	# Digest entries and subscriptions are read back from transients and options, so the
+	# docblock shapes describe what is expected, not what is guaranteed. Keep the runtime
+	# guards on that data from being reported as always true.
+	treatPhpDocTypesAsCertain: false
 	paths:
 		- revisions-digest.php
 		- includes
@@ -10,6 +14,107 @@ parameters:
 		- phpstan-ai-client-stubs.php
 	bootstrapFiles:
 		- phpstan-bootstrap.php
+	typeAliases:
+		# One entry in a digest: a post that was edited, published or trashed in the period.
+		# Entries read back from a cached digest may predate the `type` field.
+		RevisionsDigestChange: '''
+			array{
+				post_id: int,
+				type?: 'modified'|'added'|'removed',
+				latest: \WP_Post|null,
+				earliest: \WP_Post|null,
+				diff: \Text_Diff|null,
+				rendered: string,
+				diff_format?: 'blocks'|'lines',
+				title_rendered?: string,
+				excerpt_rendered?: string,
+				authors: array<int>,
+				lines_added?: int,
+				lines_removed?: int,
+				meta_changes?: list<RevisionsDigestMetaChange>,
+				group?: string
+			}
+		'''
+		# Meta_Changes::get_changes(): one term, featured image or custom field change.
+		RevisionsDigestMetaChange: '''
+			array{
+				kind: 'terms'|'featured_image'|'meta',
+				key: string,
+				label: string,
+				added?: list<string>,
+				removed?: list<string>,
+				before?: string,
+				after?: string
+			}
+		'''
+		# Change_Formatter::format(): one change as returned by the REST API and the get-digest ability.
+		RevisionsDigestItem: '''
+			array{
+				post_id: int,
+				type: 'modified'|'added'|'removed',
+				post_title: string,
+				post_type: string|null,
+				post_url: string|null,
+				edit_url: string|null,
+				revision_url: string|null,
+				rendered: string,
+				diff_format: 'blocks'|'lines',
+				title_rendered: string,
+				excerpt_rendered: string,
+				lines_added: int,
+				lines_removed: int,
+				authors: list<array{id: int, display_name: string}>,
+				time_ago: string,
+				modified_gmt: string|null,
+				meta_changes: list<array{kind: string, key: string, label: string, description: string}>,
+				review_key: string,
+				reviewed: bool,
+				group?: string,
+				group_label?: string,
+				ai_summary?: string|null
+			}
+		'''
+		# The REST response body and the get-digest ability output. Only REST has split_view and authors.
+		RevisionsDigestResponse: '''
+			array{
+				period: string,
+				group_by: string,
+				mine: bool,
+				split_view?: bool,
+				changes: list<RevisionsDigestItem>,
+				count: int,
+				total: int,
+				omitted: int,
+				authors?: list<array{id: int, display_name: string}>
+			}
+		'''
+		# Digest::get_changes(): a flat list when grouped by post, otherwise lists keyed by group.
+		RevisionsDigestChanges: 'list<RevisionsDigestChange>|array<int|string, list<RevisionsDigestChange>>'
+		# Digest::get_grouped_changes(): each entry or group with its description.
+		RevisionsDigestDescribedChanges: 'array<int|string, array{changes: list<RevisionsDigestChange>, description: string}>'
+		# A stored email subscription. It comes from an option, so only the core fields are guaranteed.
+		# post_types is the pre-1.2.0 field that scope replaced; update_email_subscription() removes it.
+		RevisionsDigestSubscription: '''
+			array{
+				email: string,
+				frequency: string,
+				scope?: RevisionsDigestSubscriptionScope,
+				post_types?: array<string>,
+				created?: int,
+				last_sent?: int,
+				user_id?: int
+			}
+		'''
+		# A subscription's scope, as sanitize_subscription_scope() stores it.
+		RevisionsDigestSubscriptionScope: '''
+			array{
+				post_types: array<string>,
+				authors: array<int>,
+				post_ids: array<int>,
+				term_ids: array<int>,
+				mine: bool
+			}
+		'''
 	ignoreErrors:
 		# WordPress core file includes - these files exist in WordPress but not during static analysis
 		- identifier: requireOnce.fileNotFound

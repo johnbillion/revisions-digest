@@ -286,6 +286,7 @@ class Digest {
 	 *                                        {@see Meta_Changes::get_changes()}. Since 1.2.0.
 	 *     }
 	 * }
+	 * @phpstan-return RevisionsDigestChanges
 	 */
 	public function get_changes(): array {
 		// Cached payloads contain Text_Diff (and Text_Diff_Op_*) objects. Their
@@ -598,6 +599,7 @@ class Digest {
 	 * Compute the (uncached) digest changes.
 	 *
 	 * @return array[] See {@see Digest::get_changes()} for the shape.
+	 * @phpstan-return RevisionsDigestChanges
 	 */
 	private function compute_changes(): array {
 		$this->query_results = [];
@@ -886,6 +888,7 @@ class Digest {
 	 * @param int    $post_id The post ID.
 	 * @param string $type    Either 'added' or 'removed'.
 	 * @return array A change entry shaped like the modified entries.
+	 * @phpstan-return RevisionsDigestChange
 	 */
 	private function build_simple_change( int $post_id, string $type ): array {
 		$post = get_post( $post_id );
@@ -936,6 +939,7 @@ class Digest {
 	 * Get grouped changes with intelligent descriptions
 	 *
 	 * @return array Grouped changes with descriptions.
+	 * @phpstan-return RevisionsDigestDescribedChanges
 	 */
 	public function get_grouped_changes(): array {
 		$changes = $this->get_changes();
@@ -1886,6 +1890,8 @@ class Digest {
 	 *
 	 * @param array $changes Array of changes.
 	 * @return array Grouped changes.
+	 * @phpstan-param list<RevisionsDigestChange> $changes
+	 * @phpstan-return RevisionsDigestChanges
 	 */
 	private function group_changes( array $changes ): array {
 		if ( self::GROUP_BY_POST === $this->group_by ) {
@@ -1927,6 +1933,7 @@ class Digest {
 	 *
 	 * @param array $change Change data.
 	 * @return string Grouping key.
+	 * @phpstan-param RevisionsDigestChange $change
 	 */
 	private function get_grouping_key( array $change ): string {
 		switch ( $this->group_by ) {
@@ -1972,6 +1979,8 @@ class Digest {
 	 *
 	 * @param array $changes Array of changes.
 	 * @return array Changes with descriptions.
+	 * @phpstan-param RevisionsDigestChanges $changes
+	 * @phpstan-return RevisionsDigestDescribedChanges
 	 */
 	private function add_intelligent_descriptions( array $changes ): array {
 		$described = [];
@@ -2000,6 +2009,7 @@ class Digest {
 	 *
 	 * @param array $changes Array of changes.
 	 * @return string Description.
+	 * @phpstan-param list<RevisionsDigestChange> $changes
 	 */
 	private function generate_group_description( array $changes ): string {
 		$count = count( $changes );
@@ -2094,6 +2104,7 @@ class Digest {
 	 *
 	 * @param array $change Change data.
 	 * @return string Description.
+	 * @phpstan-param RevisionsDigestChange $change
 	 */
 	private function generate_single_description( array $change ): string {
 		$author_ids  = (array) $change['authors'];
@@ -2149,6 +2160,8 @@ class Digest {
 	 * @param array $change Change data.
 	 * @return string Translated sentence with author and time placeholders, or an empty
 	 *                string when neither field changed.
+	 *
+	 * @phpstan-param RevisionsDigestChange $change
 	 */
 	private function get_field_change_text( array $change ): string {
 		$title_changed   = '' !== ( $change['title_rendered'] ?? '' );

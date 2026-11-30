@@ -225,6 +225,8 @@ final class Abilities {
 	 *
 	 * @param mixed $input Ability input, as described by get_input_schema().
 	 * @return array<string, mixed> The digest, as described by get_output_schema().
+	 *
+	 * @phpstan-return RevisionsDigestResponse
 	 */
 	public static function get_digest( $input = null ): array {
 		$input    = is_array( $input ) ? $input : [];

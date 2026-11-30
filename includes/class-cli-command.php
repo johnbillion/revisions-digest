@@ -58,8 +58,8 @@ class CLI_Command {
 	 *
 	 *     wp revisions-digest list --period=month --format=json
 	 *
-	 * @param string[] $args       Positional arguments (unused).
-	 * @param array    $assoc_args Associative arguments.
+	 * @param string[]              $args       Positional arguments (unused).
+	 * @param array<string, string> $assoc_args Associative arguments.
 	 * @return void
 	 */
 	public function list( array $args, array $assoc_args ): void {
@@ -103,8 +103,8 @@ class CLI_Command {
 	 *
 	 * @subcommand flush-cache
 	 *
-	 * @param string[] $args       Positional arguments (unused).
-	 * @param array    $assoc_args Associative arguments (unused).
+	 * @param string[]              $args       Positional arguments (unused).
+	 * @param array<string, string> $assoc_args Associative arguments (unused).
 	 * @return void
 	 */
 	public function flush_cache( array $args, array $assoc_args ): void {
@@ -117,6 +117,7 @@ class CLI_Command {
 	 *
 	 * @param array $changes Output of Digest::get_changes() or get_grouped_changes().
 	 * @return array<int, array{post_id: int, title: string, authors: int, modified: string}>
+	 * @phpstan-param RevisionsDigestChanges|RevisionsDigestDescribedChanges $changes
 	 */
 	public static function to_rows( array $changes ): array {
 		$rows = [];
@@ -138,8 +139,9 @@ class CLI_Command {
 	/**
 	 * Recursively collect individual change entries (arrays with a post_id).
 	 *
-	 * @param array $node A changes array or nested group.
-	 * @return array<int, array> List of change entries.
+	 * @param array<mixed> $node A changes array or nested group.
+	 * @return array[] List of change entries.
+	 * @phpstan-return list<RevisionsDigestChange>
 	 */
 	private static function collect_changes( array $node ): array {
 		if ( isset( $node['post_id'] ) ) {

@@ -178,6 +178,8 @@ class Meta_Changes {
 	 *     @type string   $before  Earlier value, empty when unset. Featured image and custom fields only.
 	 *     @type string   $after   Later value, empty when unset. Featured image and custom fields only.
 	 * }
+	 *
+	 * @phpstan-return list<RevisionsDigestMetaChange>
 	 */
 	public static function get_changes( WP_Post $earliest, WP_Post $latest ): array {
 		update_meta_cache( 'post', [ $earliest->ID, $latest->ID ] );

@@ -354,6 +354,7 @@ function get_change_revision_url( array $change ): string {
  * @param mixed $no_idea  The object passed to the callback.
  * @param array $meta_box The meta box arguments.
  * @return void
+ * @phpstan-param array<string, mixed> $meta_box
  */
 function widget( $no_idea, array $meta_box ): void {
 	$mine         = is_widget_my_content_on();
@@ -627,6 +628,7 @@ function get_omitted_changes_notice( int $omitted ): string {
  * @param int   $omitted Optional. Number of changes not shown. Default 0.
  * @param bool  $mine    Optional. Whether the changes are limited to the user's content. Default false.
  * @return void
+ * @phpstan-param list<RevisionsDigestChange> $changes
  */
 function render_widget_content( array $changes, int $omitted = 0, bool $mine = false ): void {
 	if ( empty( $changes ) ) {
@@ -854,6 +856,7 @@ function render_subscription_form( string $default_email, string $nonce ): void 
  *
  * @param array  $subscriptions The subscriptions array.
  * @param string $nonce         The security nonce.
+ * @phpstan-param array<string, RevisionsDigestSubscription> $subscriptions
  */
 function render_subscription_list( array $subscriptions, string $nonce ): void {
 	$has_subscriptions = ! empty( $subscriptions );
@@ -936,6 +939,7 @@ function render_subscription_list( array $subscriptions, string $nonce ): void {
  *         @type int       $lines_removed Lines removed across the content, title and excerpt.
  *     }
  * }
+ * @phpstan-return list<RevisionsDigestChange>
  */
 function get_digest_changes(): array {
 	$digest = new Digest( get_configured_period() );
@@ -962,6 +966,7 @@ function get_configured_period(): string {
  * @param string $period Time period (day, week, month).
  * @param string $group_by How to group results.
  * @return array Digest changes.
+ * @phpstan-return RevisionsDigestChanges
  */
 function get_digest_changes_for_period( string $period = Digest::PERIOD_WEEK, string $group_by = Digest::GROUP_BY_POST ): array {
 	$digest = new Digest( $period, $group_by );
@@ -974,6 +979,7 @@ function get_digest_changes_for_period( string $period = Digest::PERIOD_WEEK, st
  * @param string $period Time period (day, week, month).
  * @param string $group_by How to group results.
  * @return array Digest changes with descriptions.
+ * @phpstan-return RevisionsDigestDescribedChanges
  */
 function get_digest_with_descriptions( string $period = Digest::PERIOD_WEEK, string $group_by = Digest::GROUP_BY_POST ): array {
 	$digest = new Digest( $period, $group_by );
@@ -1053,6 +1059,7 @@ add_action( 'admin_init', __NAMESPACE__ . '\disable_sensitive_option_autoload' )
  * Get all email subscriptions.
  *
  * @return array Array of subscriptions keyed by subscription ID.
+ * @phpstan-return array<string, RevisionsDigestSubscription>
  */
 function get_email_subscriptions(): array {
 	return get_option( 'revisions_digest_subscriptions', [] );
@@ -1063,6 +1070,7 @@ function get_email_subscriptions(): array {
  *
  * @param string $id The subscription ID.
  * @return array|null The subscription data or null if not found.
+ * @phpstan-return RevisionsDigestSubscription|null
  */
 function get_subscription( string $id ): ?array {
 	$subscriptions = get_email_subscriptions();
@@ -1085,6 +1093,7 @@ function get_subscription( string $id ): ?array {
  *                              WP-CLI, must pass it.
  * }
  * @return string|WP_Error The subscription ID on success, WP_Error on failure.
+ * @phpstan-param array{email?: string, frequency?: string, scope?: array<string, mixed>, user_id?: int, post_types?: array<string>} $data
  */
 function add_email_subscription( array $data ) {
 	$email = sanitize_email( $data['email'] ?? '' );
@@ -1142,6 +1151,7 @@ function add_email_subscription( array $data ) {
  * @param string $id   The subscription ID.
  * @param array  $data The data to update.
  * @return bool|WP_Error True on success, WP_Error on failure.
+ * @phpstan-param array{email?: string, frequency?: string, scope?: array<string, mixed>, post_types?: array<string>, last_sent?: int} $data
  */
 function update_email_subscription( string $id, array $data ) {
 	$subscriptions = get_email_subscriptions();
@@ -1618,6 +1628,7 @@ add_action(
  *
  * @param array $subscription The subscription data.
  * @return bool Whether the digest should be sent.
+ * @phpstan-param RevisionsDigestSubscription $subscription
  */
 function should_send_digest( array $subscription ): bool {
 	$last_sent = $subscription['last_sent'] ?? 0;
@@ -1969,6 +1980,8 @@ function parse_webhook_urls( $value ): array {
  *
  * @param array $changes Output of get_digest_changes().
  * @return array The payload, filterable via `revisions_digest_webhook_payload`.
+ * @phpstan-param list<RevisionsDigestChange> $changes
+ * @phpstan-return array<string, mixed>
  */
 function build_webhook_payload( array $changes ): array {
 	$entries = [];
@@ -2285,6 +2298,7 @@ function normalize_timeframe_timestamp( int $timestamp ): int {
  *
  * @param string $timeframe The timeframe string for strtotime.
  * @return array Array of changes.
+ * @phpstan-return list<RevisionsDigestChange>
  */
 function get_digest_changes_for_timeframe( string $timeframe ): array {
 	$timestamp = strtotime( $timeframe );
@@ -2441,6 +2455,7 @@ function get_email_subject( int $changes_count ): string {
  * @param string $unsubscribe_url Optional unsubscribe URL.
  * @param int    $omitted         Optional. Number of changes left out of the digest. Default 0.
  * @return string The HTML email content.
+ * @phpstan-param list<RevisionsDigestChange> $changes
  */
 function get_email_content( array $changes, string $unsubscribe_url = '', int $omitted = 0 ): string {
 	$site_name = get_bloginfo( 'name' );
@@ -2732,6 +2747,7 @@ add_action(
  *
  * @param string $subscription_id The subscription ID to verify.
  * @return array|null The subscription data if verified, null otherwise (with error sent via AJAX).
+ * @phpstan-return RevisionsDigestSubscription|null
  */
 function verify_subscription_ownership( string $subscription_id ): ?array {
 	$subscription = get_subscription( $subscription_id );

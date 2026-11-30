@@ -62,6 +62,7 @@ class REST_Controller extends WP_REST_Controller {
 	 *
 	 * @param WP_REST_Request $request Full data about the request.
 	 * @return bool|WP_Error True if the request has access, WP_Error otherwise.
+	 * @phpstan-param WP_REST_Request<array<string, mixed>> $request
 	 */
 	public function get_items_permissions_check( $request ) {
 		if ( ! is_user_logged_in() ) {
@@ -88,6 +89,7 @@ class REST_Controller extends WP_REST_Controller {
 	 *
 	 * @param WP_REST_Request $request Full data about the request.
 	 * @return WP_REST_Response Response object.
+	 * @phpstan-param WP_REST_Request<array<string, mixed>> $request
 	 */
 	public function get_items( $request ): WP_REST_Response {
 		$period     = $request->get_param( 'period' );
@@ -334,7 +336,7 @@ class REST_Controller extends WP_REST_Controller {
 	 * Every arg is validated against its schema, so the declared `enum`,
 	 * `minimum` and `maximum` are enforced before the callback runs.
 	 *
-	 * @return array Collection parameters.
+	 * @return array<string, array<string, mixed>> Collection parameters.
 	 */
 	public function get_collection_params(): array {
 		return [
