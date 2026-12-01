@@ -478,7 +478,7 @@ class Network_Digest {
 		return [
 			'post_id'       => $post_id,
 			'title'         => '' === $title ? __( '(no title)', 'revisions-digest' ) : $title,
-			'edit_url'      => (string) get_edit_post_link( $post_id, 'raw' ),
+			'edit_url'      => get_change_edit_url( $post_id ),
 			'type'          => is_string( $change['type'] ?? null ) ? $change['type'] : 'modified',
 			'authors'       => array_values( Digest::get_author_names( (array) ( $change['authors'] ?? [] ) ) ),
 			'time_html'     => get_change_time_html( $change ),

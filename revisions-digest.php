@@ -312,6 +312,60 @@ function enqueue_dashboard_assets( string $hook_suffix ): void {
 }
 
 /**
+ * Get the public URL of a changed post.
+ *
+ * Trashed posts get no link: their permalink only leads to a 404.
+ *
+ * @since 1.1.0
+ *
+ * @param int $post_id Post ID.
+ * @return string Permalink, or an empty string when the post is missing or in the trash.
+ */
+function get_change_post_url( int $post_id ): string {
+	if ( 'trash' === get_post_status( $post_id ) ) {
+		return '';
+	}
+
+	return (string) get_permalink( $post_id );
+}
+
+/**
+ * Get the edit screen URL for a changed post.
+ *
+ * Trashed posts get no link: core refuses to edit them, so the link would
+ * only lead to an error screen.
+ *
+ * @since 1.1.0
+ *
+ * @param int    $post_id Post ID.
+ * @param string $context Optional. 'display' to encode ampersands, 'raw' otherwise. Default 'raw'.
+ * @return string Edit URL, or an empty string when the post is missing, in
+ *                the trash, or not editable by the current user.
+ */
+function get_change_edit_url( int $post_id, string $context = 'raw' ): string {
+	if ( 'trash' === get_post_status( $post_id ) ) {
+		return '';
+	}
+
+	return (string) get_edit_post_link( $post_id, $context );
+}
+
+/**
+ * Get the best link for a changed post: its edit screen, or its permalink
+ * when the current user cannot edit it, eg. in cron.
+ *
+ * @since 1.1.0
+ *
+ * @param int $post_id Post ID.
+ * @return string URL, or an empty string when the post is missing or in the trash.
+ */
+function get_change_link( int $post_id ): string {
+	$link = get_change_edit_url( $post_id );
+
+	return '' === $link ? get_change_post_url( $post_id ) : $link;
+}
+
+/**
  * Get the URL of the revisions screen for a change.
  *
  * Only edits have a revision to open: added and removed entries carry the
@@ -327,6 +381,11 @@ function enqueue_dashboard_assets( string $hook_suffix ): void {
 function get_change_revision_url( array $change ): string {
 	$latest = $change['latest'] ?? null;
 	if ( ! $latest instanceof \WP_Post || ! wp_is_post_revision( $latest ) ) {
+		return '';
+	}
+
+	// A post trashed after its digest was cached has no revisions screen to open.
+	if ( 'trash' === get_post_status( $latest->post_parent ) ) {
 		return '';
 	}
 
@@ -647,8 +706,8 @@ function render_widget_content( array $changes, int $omitted = 0, bool $mine = f
 			echo Reviewed::get_block_open_tag( $change ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 
 			// Either URL can be missing, eg. for a post deleted while its cached entry is still served.
-			$post_url     = get_permalink( $change['post_id'] );
-			$edit_url     = get_edit_post_link( $change['post_id'] );
+			$post_url     = get_change_post_url( $change['post_id'] );
+			$edit_url     = get_change_edit_url( $change['post_id'], 'display' );
 			$revision_url = get_change_revision_url( $change );
 
 			echo '<h3>';
@@ -2041,7 +2100,7 @@ function build_webhook_payload( array $changes ): array {
 		$entries[] = [
 			'post_id' => (int) $change['post_id'],
 			'title'   => $latest instanceof \WP_Post ? $latest->post_title : '',
-			'link'    => get_edit_post_link( (int) $change['post_id'], 'raw' ) ?? '',
+			'link'    => get_change_link( (int) $change['post_id'] ),
 			'authors' => count( Digest::get_author_names( (array) ( $change['authors'] ?? [] ) ) ),
 		];
 	}
@@ -2632,9 +2691,14 @@ function get_email_content( array $changes, string $unsubscribe_url = '', int $o
 		<?php foreach ( $changes as $change ) : ?>
 			<div class="change-block">
 				<h2>
-					<a href="<?php echo esc_url( (string) get_permalink( $change['post_id'] ) ); ?>">
+					<?php $post_url = get_change_post_url( $change['post_id'] ); ?>
+					<?php if ( '' !== $post_url ) : ?>
+					<a href="<?php echo esc_url( $post_url ); ?>">
 						<?php echo esc_html( get_the_title( $change['post_id'] ) ); ?>
 					</a>
+					<?php else : ?>
+						<?php echo esc_html( get_the_title( $change['post_id'] ) ); ?>
+					<?php endif; ?>
 				</h2>
 
 				<?php
@@ -3605,9 +3669,12 @@ function render_feed(): void {
 	<item>
 		<title><?php echo esc_html( get_the_title( $change['post_id'] ) ); ?></title>
 			<?php
-			$edit_link = get_edit_post_link( $change['post_id'], 'raw' );
-			$link      = $edit_link ? $edit_link : (string) get_permalink( $change['post_id'] );
-			$latest    = $change['latest'];
+			// A trashed post has neither an edit screen nor a public permalink.
+			$link = get_change_link( $change['post_id'] );
+			if ( '' === $link ) {
+				$link = home_url( '/' );
+			}
+			$latest = $change['latest'];
 			?>
 		<link><?php echo esc_url( $link ); ?></link>
 		<guid isPermaLink="false"><?php echo esc_html( $change['post_id'] . '-' . ( $latest ? $latest->ID : 0 ) ); ?></guid>

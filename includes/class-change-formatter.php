@@ -108,8 +108,8 @@ final class Change_Formatter {
 			];
 		}
 
-		// False when the post was deleted while its cached entry is still served.
-		$post_url = get_permalink( $post_id );
+		// Empty for trashed posts, and for posts deleted while their cached entry is still served.
+		$post_url = get_change_post_url( $post_id );
 
 		// Empty for added and removed entries, and when the user cannot edit the post.
 		$revision_url = get_change_revision_url( $change );
@@ -118,13 +118,16 @@ final class Change_Formatter {
 
 		$post_type = get_post_type( $post_id );
 
+		// Empty for trashed posts and when the user cannot edit the post.
+		$edit_url = get_change_edit_url( $post_id );
+
 		$item = [
 			'post_id'          => $post_id,
 			'type'             => in_array( $change['type'] ?? null, [ 'added', 'removed' ], true ) ? $change['type'] : 'modified',
 			'post_title'       => get_the_title( $post_id ),
 			'post_type'        => false === $post_type ? null : $post_type,
-			'post_url'         => false === $post_url ? null : $post_url,
-			'edit_url'         => get_edit_post_link( $post_id, 'raw' ),
+			'post_url'         => '' === $post_url ? null : $post_url,
+			'edit_url'         => '' === $edit_url ? null : $edit_url,
 			'revision_url'     => '' === $revision_url ? null : $revision_url,
 			'rendered'         => self::get_string( $change, 'rendered' ),
 			'diff_format'      => 'blocks' === ( $change['diff_format'] ?? null ) ? 'blocks' : 'lines',
@@ -248,12 +251,12 @@ final class Change_Formatter {
 					'type'        => [ 'string', 'null' ],
 				],
 				'post_url'         => [
-					'description' => __( 'URL of the changed post, or null if it no longer exists.', 'revisions-digest' ),
+					'description' => __( 'URL of the changed post, or null if it is in the trash or no longer exists.', 'revisions-digest' ),
 					'type'        => [ 'string', 'null' ],
 					'format'      => 'uri',
 				],
 				'edit_url'         => [
-					'description' => __( 'URL to edit the post, if the current user can.', 'revisions-digest' ),
+					'description' => __( 'URL to edit the post, if the current user can. Null for a post in the trash.', 'revisions-digest' ),
 					'type'        => [ 'string', 'null' ],
 					'format'      => 'uri',
 				],

@@ -151,6 +151,8 @@ For each edited, published post without a password, the title and the changed li
 * Digests are no longer cut off at the site's "posts per page" setting. Each query returns up to 100 posts, the newest first, and the widget and emails say when changes are not shown. The widget lists the 20 most recent changes.
 * The first edit of a page created already published, eg. with WP-CLI, the REST API or an importer, now appears in the digest.
 * Newly published and trashed pages read "New content by" and "Removed content by" instead of "Changed by".
+* Removed content no longer links to the trashed post's edit screen or permalink, which only led to an error page or a 404. This covers the widget, Content Changes screen, email, RSS feed, REST API and webhooks.
+* Webhook payloads link each change to its permalink. The edit link they used before was always empty, since webhooks are sent from cron with no user logged in.
 * Stored data is checked when it is read: a cached digest entry without a post ID is left out, an email subscription without an email address or frequency is not sent or shown but stays stored, and a `revisions_digest_webhook_payload` filter that returns something other than an array is ignored in favor of the unfiltered payload.
 
 **Developer**

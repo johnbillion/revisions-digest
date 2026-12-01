@@ -220,6 +220,20 @@ class Test_Network_Digest extends TestCase {
 		$this->assertStringStartsWith( get_admin_url( $site_id ), $summary['dashboard_url'] );
 	}
 
+	public function test_trashed_post_has_no_edit_link_in_the_site_summary(): void {
+		[ $site_id, $post_id ] = $this->create_site_with_change( 'Trashed' );
+		switch_to_blog( $site_id );
+		wp_trash_post( $post_id );
+		restore_current_blog();
+		$this->build( $site_id );
+
+		$summary = Network_Digest::get_site_summary( $site_id );
+		$entries = array_column( $summary['entries'], null, 'post_id' );
+
+		$this->assertArrayHasKey( $post_id, $entries );
+		$this->assertSame( '', $entries[ $post_id ]['edit_url'] );
+	}
+
 	public function test_build_uses_the_sites_period_and_the_site_widgets_cache(): void {
 		[ $site_id ] = $this->create_site_with_change( 'Monthly' );
 
