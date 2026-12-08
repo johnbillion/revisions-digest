@@ -4097,7 +4097,7 @@ add_action( 'personal_options_update', __NAMESPACE__ . '\save_feed_key_profile_s
 /**
  * Make or turn off a user's private feed key from their own profile screen.
  *
- * Core verifies the profile form's nonce before this runs.
+ * Core verifies the profile form's nonce and the edit_user capability before this runs.
  *
  * @since x.y.z
  *
@@ -4107,7 +4107,7 @@ function save_feed_key_profile_section( int $user_id ): void {
 	// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Verified by core before personal_options_update.
 	$action = isset( $_POST['revisions_digest_feed_key'] ) && is_string( $_POST['revisions_digest_feed_key'] ) ? sanitize_key( wp_unslash( $_POST['revisions_digest_feed_key'] ) ) : '';
 
-	if ( get_current_user_id() !== $user_id || ! current_user_can( 'edit_user', $user_id ) ) {
+	if ( get_current_user_id() !== $user_id ) {
 		return;
 	}
 
