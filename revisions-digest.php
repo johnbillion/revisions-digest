@@ -3780,7 +3780,7 @@ function flush_rewrite_rules_on_setting_change(): void {
  *
  * @since 1.2.0
  */
-const FEED_KEY_PARAM = 'digest_key';
+const FEED_KEY_PARAM = 'revisions_digest_user_key';
 
 /**
  * The user option holding the hash of a user's private feed key.
