@@ -3591,7 +3591,7 @@ function render_rss_setting(): void {
 		/>
 		<?php esc_html_e( 'Enable RSS feed for recent content changes', 'revisions-digest' ); ?>
 	</label>
-	<?php if ( $enabled ) : ?>
+	<div id="revisions-digest-rss-details" <?php echo $enabled ? '' : 'hidden'; ?>>
 		<p class="description">
 			<?php
 			printf(
@@ -3601,8 +3601,34 @@ function render_rss_setting(): void {
 			);
 			?>
 		</p>
-	<?php endif; ?>
+		<p class="description">
+			<?php esc_html_e( 'The feed needs a logged in user by default. Each user can optionally create a private feed URL via their profile screen that allow access without logging in.', 'revisions-digest' ); ?>
+		</p>
+	</div>
 	<?php
+}
+
+add_action( 'admin_enqueue_scripts', __NAMESPACE__ . '\enqueue_rss_setting_assets' );
+
+/**
+ * Enqueue the script that shows the feed URL as soon as the RSS feed setting is ticked.
+ *
+ * @since 1.2.0
+ *
+ * @param string $hook_suffix The current admin page.
+ */
+function enqueue_rss_setting_assets( string $hook_suffix ): void {
+	if ( 'options-reading.php' !== $hook_suffix ) {
+		return;
+	}
+
+	wp_enqueue_script(
+		'revisions-digest-rss-setting',
+		plugin_dir_url( __FILE__ ) . 'assets/js/rss-setting.js',
+		[],
+		VERSION,
+		true
+	);
 }
 
 /**
@@ -3623,6 +3649,20 @@ function register_feed(): void {
  * Render the RSS feed.
  */
 function render_feed(): void {
+	$feed_key = '';
+
+	if ( ! is_user_logged_in() ) {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- The feed key is the credential.
+		$feed_key = isset( $_GET[ FEED_KEY_PARAM ] ) && is_string( $_GET[ FEED_KEY_PARAM ] ) ? sanitize_text_field( wp_unslash( $_GET[ FEED_KEY_PARAM ] ) ) : '';
+		$user_id  = get_user_id_by_feed_key( $feed_key );
+
+		if ( $user_id ) {
+			wp_set_current_user( $user_id );
+		} else {
+			$feed_key = '';
+		}
+	}
+
 	if ( ! is_user_logged_in() ) {
 		status_header( 403 );
 		wp_die(
@@ -3661,7 +3701,8 @@ function render_feed(): void {
 	<description><?php esc_html_e( 'Recent content changes', 'revisions-digest' ); ?></description>
 	<lastBuildDate><?php echo esc_html( gmdate( 'r' ) ); ?></lastBuildDate>
 	<language><?php echo esc_html( get_bloginfo( 'language' ) ); ?></language>
-	<atom:link href="<?php echo esc_url( get_feed_link( 'revisions-digest' ) ); ?>" rel="self" type="application/rss+xml" />
+	<?php // Readers can move a subscription to the self link, so it keeps the key. ?>
+	<atom:link href="<?php echo esc_url( '' === $feed_key ? get_feed_link( 'revisions-digest' ) : get_feed_key_url( $feed_key ) ); ?>" rel="self" type="application/rss+xml" />
 	<?php if ( empty( $changes ) ) : ?>
 	<!-- <?php esc_html_e( 'No content changes in the last week', 'revisions-digest' ); ?> -->
 	<?php else : ?>
@@ -3732,4 +3773,353 @@ add_action( 'add_option_revisions_digest_rss_enabled', __NAMESPACE__ . '\flush_r
  */
 function flush_rewrite_rules_on_setting_change(): void {
 	flush_rewrite_rules();
+}
+
+/**
+ * The query parameter that carries a user's private feed key.
+ *
+ * @since 1.2.0
+ */
+const FEED_KEY_PARAM = 'digest_key';
+
+/**
+ * The user option holding the hash of a user's private feed key.
+ *
+ * Stored per site, so a key only opens the feed of the site it was made on.
+ *
+ * @since 1.2.0
+ */
+const FEED_KEY_OPTION_NAME = 'revisions_digest_feed_key';
+
+/**
+ * The length of a private feed key.
+ *
+ * @since 1.2.0
+ */
+const FEED_KEY_LENGTH = 32;
+
+/**
+ * Hash a private feed key for storage and lookup.
+ *
+ * The key is random and long, so an unsalted hash is enough and lets the
+ * owner be found with a single query.
+ *
+ * @since 1.2.0
+ *
+ * @param string $key The plain key.
+ * @return string The hash.
+ */
+function hash_feed_key( string $key ): string {
+	return hash( 'sha256', $key );
+}
+
+/**
+ * Create a new private feed key for a user, replacing any existing key.
+ *
+ * Only the hash is stored, so the returned key cannot be shown again.
+ *
+ * @since 1.2.0
+ *
+ * @param int $user_id The user ID.
+ * @return string The plain key.
+ */
+function generate_feed_key( int $user_id ): string {
+	$key = wp_generate_password( FEED_KEY_LENGTH, false );
+	set_feed_key( $user_id, $key );
+	return $key;
+}
+
+/**
+ * Store the hash of a private feed key for a user, replacing any existing key.
+ *
+ * @since 1.2.0
+ *
+ * @param int    $user_id The user ID.
+ * @param string $key     The plain key.
+ */
+function set_feed_key( int $user_id, string $key ): void {
+	update_user_option( $user_id, FEED_KEY_OPTION_NAME, hash_feed_key( $key ) );
+}
+
+/**
+ * Determine whether a string has the shape of a private feed key.
+ *
+ * @since 1.2.0
+ *
+ * @param string $key The string to check.
+ * @return bool Whether it is the right length and only letters and digits.
+ */
+function is_feed_key_format( string $key ): bool {
+	return FEED_KEY_LENGTH === strlen( $key ) && ctype_alnum( $key );
+}
+
+/**
+ * Sign a key offered on a user's profile screen.
+ *
+ * The profile form carries the offered key so its URL can be shown before
+ * saving. The signature proves on save that the plugin made that key for
+ * that user, so a user cannot pick their own.
+ *
+ * @since 1.2.0
+ *
+ * @param int    $user_id The user ID.
+ * @param string $key     The plain key.
+ * @return string The signature.
+ */
+function sign_feed_key( int $user_id, string $key ): string {
+	return wp_hash( 'revisions_digest_feed_key|' . $user_id . '|' . $key );
+}
+
+/**
+ * Delete a user's private feed key on the current site.
+ *
+ * @since 1.2.0
+ *
+ * @param int $user_id The user ID.
+ */
+function delete_feed_key( int $user_id ): void {
+	delete_user_option( $user_id, FEED_KEY_OPTION_NAME );
+}
+
+/**
+ * Determine whether a user has a private feed key on the current site.
+ *
+ * @since 1.2.0
+ *
+ * @param int $user_id The user ID.
+ * @return bool Whether a key is set.
+ */
+function user_has_feed_key( int $user_id ): bool {
+	return '' !== to_string( get_user_option( FEED_KEY_OPTION_NAME, $user_id ) );
+}
+
+/**
+ * Get the private feed URL for a key.
+ *
+ * @since 1.2.0
+ *
+ * @param string $key The plain key.
+ * @return string The feed URL.
+ */
+function get_feed_key_url( string $key ): string {
+	return add_query_arg( FEED_KEY_PARAM, rawurlencode( $key ), get_feed_link( 'revisions-digest' ) );
+}
+
+/**
+ * Find the user a private feed key belongs to on the current site.
+ *
+ * @since 1.2.0
+ *
+ * @param string $key The plain key.
+ * @return int The user ID, or 0 when the key matches nobody.
+ */
+function get_user_id_by_feed_key( string $key ): int {
+	if ( ! is_feed_key_format( $key ) ) {
+		return 0;
+	}
+
+	/**
+	 * WordPress database abstraction object.
+	 *
+	 * @var \wpdb $wpdb
+	 */
+	global $wpdb;
+
+	$user_ids = get_users(
+		[
+			'meta_key'    => $wpdb->get_blog_prefix() . FEED_KEY_OPTION_NAME, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key
+			'meta_value'  => hash_feed_key( $key ), // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value
+			'number'      => 1,
+			'fields'      => 'ID',
+			'count_total' => false,
+		]
+	);
+
+	return to_int( $user_ids[0] ?? 0 );
+}
+
+/**
+ * Determine whether the private feed URL section applies to a user.
+ *
+ * @since 1.2.0
+ *
+ * @param WP_User $user The user.
+ * @return bool Whether the feed is on and the user can see the digest.
+ */
+function feed_key_section_applies( WP_User $user ): bool {
+	return (bool) get_option( 'revisions_digest_rss_enabled', false ) && user_can_view_digest( $user );
+}
+
+add_action( 'admin_enqueue_scripts', __NAMESPACE__ . '\enqueue_feed_key_assets' );
+
+/**
+ * Enqueue the script that reveals a new private feed URL on the profile screen.
+ *
+ * @since 1.2.0
+ *
+ * @param string $hook_suffix The current admin page.
+ */
+function enqueue_feed_key_assets( string $hook_suffix ): void {
+	if ( 'profile.php' !== $hook_suffix || ! feed_key_section_applies( wp_get_current_user() ) ) {
+		return;
+	}
+
+	wp_enqueue_script(
+		'revisions-digest-feed-key',
+		plugin_dir_url( __FILE__ ) . 'assets/js/feed-key.js',
+		[ 'clipboard', 'wp-a11y', 'wp-i18n' ],
+		VERSION,
+		true
+	);
+
+	wp_set_script_translations( 'revisions-digest-feed-key', 'revisions-digest' );
+}
+
+add_action( 'show_user_profile', __NAMESPACE__ . '\render_feed_key_profile_section' );
+
+/**
+ * Render the private feed URL section on the user's own profile screen.
+ *
+ * Only shown while the feed is on and the user can see the digest. Each
+ * screen offers a fresh key, and its URL is shown when the user chooses to
+ * make one. Saving the profile turns it on. Only its hash is stored, so the
+ * URL is not shown again.
+ *
+ * @since 1.2.0
+ *
+ * @param WP_User $user The user whose profile is shown.
+ */
+function render_feed_key_profile_section( WP_User $user ): void {
+	if ( ! feed_key_section_applies( $user ) ) {
+		return;
+	}
+
+	$has_key = user_has_feed_key( $user->ID );
+	$offered = wp_generate_password( FEED_KEY_LENGTH, false );
+	?>
+	<h2><?php esc_html_e( 'Revisions Digest', 'revisions-digest' ); ?></h2>
+	<table class="form-table" role="presentation">
+		<tr>
+			<th scope="row"><?php esc_html_e( 'Private feed URL', 'revisions-digest' ); ?></th>
+			<td>
+				<input type="hidden" name="revisions_digest_new_feed_key" value="<?php echo esc_attr( $offered ); ?>" />
+				<input type="hidden" name="revisions_digest_new_feed_key_signature" value="<?php echo esc_attr( sign_feed_key( $user->ID, $offered ) ); ?>" />
+
+				<?php if ( $has_key ) : ?>
+					<p><?php esc_html_e( 'Your private feed URL is active.', 'revisions-digest' ); ?></p>
+					<fieldset>
+						<legend class="screen-reader-text"><?php esc_html_e( 'Private feed URL', 'revisions-digest' ); ?></legend>
+						<label>
+							<input type="radio" name="revisions_digest_feed_key" value="" checked="checked" />
+							<?php esc_html_e( 'Keep the current URL', 'revisions-digest' ); ?>
+						</label><br />
+						<label>
+							<input type="radio" name="revisions_digest_feed_key" value="regenerate" />
+							<?php esc_html_e( 'Make a new URL (the current one stops working)', 'revisions-digest' ); ?>
+						</label><br />
+						<label>
+							<input type="radio" name="revisions_digest_feed_key" value="revoke" />
+							<?php esc_html_e( 'Turn off the private feed URL', 'revisions-digest' ); ?>
+						</label>
+					</fieldset>
+				<?php else : ?>
+					<label>
+						<input type="checkbox" name="revisions_digest_feed_key" value="regenerate" />
+						<?php esc_html_e( 'Make a private feed URL', 'revisions-digest' ); ?>
+					</label>
+				<?php endif; ?>
+
+				<div id="revisions-digest-new-feed-key" hidden>
+					<p>
+						<input
+							type="text"
+							class="large-text code"
+							readonly
+							aria-label="<?php esc_attr_e( 'New private feed URL', 'revisions-digest' ); ?>"
+							value="<?php echo esc_url( get_feed_key_url( $offered ) ); ?>"
+							onfocus="this.select();"
+						/>
+					</p>
+					<div class="copy-to-clipboard-container">
+						<button type="button" class="button copy-button" data-clipboard-text="<?php echo esc_url( get_feed_key_url( $offered ) ); ?>">
+							<?php esc_html_e( 'Copy URL', 'revisions-digest' ); ?>
+						</button>
+						<span class="success hidden" aria-hidden="true"><?php esc_html_e( 'Copied!', 'revisions-digest' ); ?></span>
+					</div>
+					<p class="description">
+						<?php esc_html_e( 'Copy this URL into your feed reader, then update your profile to turn it on. It will not be shown again.', 'revisions-digest' ); ?>
+					</p>
+				</div>
+				<p class="description">
+					<?php esc_html_e( 'A private feed URL lets a feed reader read the Revisions Digest feed as you without logging in. Anyone with the URL can read it, so keep it secret.', 'revisions-digest' ); ?>
+				</p>
+			</td>
+		</tr>
+	</table>
+	<?php
+}
+
+add_action( 'personal_options_update', __NAMESPACE__ . '\save_feed_key_profile_section' );
+
+/**
+ * Make or turn off a user's private feed key from their own profile screen.
+ *
+ * Core verifies the profile form's nonce before this runs.
+ *
+ * @since 1.2.0
+ *
+ * @param int $user_id The user ID.
+ */
+function save_feed_key_profile_section( int $user_id ): void {
+	// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Verified by core before personal_options_update.
+	$action = isset( $_POST['revisions_digest_feed_key'] ) && is_string( $_POST['revisions_digest_feed_key'] ) ? sanitize_key( wp_unslash( $_POST['revisions_digest_feed_key'] ) ) : '';
+
+	if ( get_current_user_id() !== $user_id || ! current_user_can( 'edit_user', $user_id ) ) {
+		return;
+	}
+
+	if ( 'revoke' === $action ) {
+		delete_feed_key( $user_id );
+		return;
+	}
+
+	if ( 'regenerate' !== $action ) {
+		return;
+	}
+
+	if ( ! feed_key_section_applies( new WP_User( $user_id ) ) ) {
+		return;
+	}
+
+	// phpcs:disable WordPress.Security.NonceVerification.Missing -- Verified by core before personal_options_update.
+	$key       = isset( $_POST['revisions_digest_new_feed_key'] ) && is_string( $_POST['revisions_digest_new_feed_key'] ) ? sanitize_text_field( wp_unslash( $_POST['revisions_digest_new_feed_key'] ) ) : '';
+	$signature = isset( $_POST['revisions_digest_new_feed_key_signature'] ) && is_string( $_POST['revisions_digest_new_feed_key_signature'] ) ? sanitize_text_field( wp_unslash( $_POST['revisions_digest_new_feed_key_signature'] ) ) : '';
+	// phpcs:enable WordPress.Security.NonceVerification.Missing
+
+	if ( ! is_feed_key_format( $key ) || ! hash_equals( sign_feed_key( $user_id, $key ), $signature ) ) {
+		return;
+	}
+
+	set_feed_key( $user_id, $key );
+}
+
+add_action( 'remove_user_from_blog', __NAMESPACE__ . '\delete_feed_key_on_removal', 10, 2 );
+
+/**
+ * Delete a user's private feed key for a site they are removed from.
+ *
+ * @since 1.2.0
+ *
+ * @param int $user_id The user ID.
+ * @param int $blog_id The site ID.
+ */
+function delete_feed_key_on_removal( int $user_id, int $blog_id ): void {
+	/**
+	 * WordPress database abstraction object.
+	 *
+	 * @var \wpdb $wpdb
+	 */
+	global $wpdb;
+
+	delete_user_meta( $user_id, $wpdb->get_blog_prefix( $blog_id ) . FEED_KEY_OPTION_NAME );
 }

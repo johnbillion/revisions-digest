@@ -53,6 +53,9 @@ function uninstall_site(): void {
 	// Each user's reviewed entries, stored as a user option with this site's prefix.
 	delete_metadata( 'user', 0, $wpdb->get_blog_prefix() . 'revisions_digest_reviewed', '', true );
 
+	// Each user's private feed key hash, stored the same way.
+	delete_metadata( 'user', 0, $wpdb->get_blog_prefix() . 'revisions_digest_feed_key', '', true );
+
 	// Stored AI summaries.
 	delete_post_meta_by_key( '_revisions_digest_ai_summary' );
 

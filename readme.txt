@@ -25,7 +25,7 @@ For the chosen period (day, week or month) a digest lists:
 * **Dashboard widget** - a Recent Changes widget with expandable diffs, the number of lines added and removed for each edit, a Mark reviewed button that hides an entry until it is edited again, Today, This Week and This Month views, and a My content filter that shows only changes other people made to your posts, for users who can edit the content in the digest.
 * **Content Changes screen** - the whole digest under Dashboard > Content Changes, with side-by-side diffs, filters for period, content type, author and My content, grouping by date, author or terms, and pagination.
 * **Email** - subscribe to a daily, weekly or monthly email from the widget, for all tracked content, only some content types, authors, posts or terms, or only changes other people made to your content. Every email has an unsubscribe link.
-* **RSS feed** - an optional feed for logged in users who can edit the content in the digest.
+* **RSS feed** - an optional feed for logged in users who can edit the content in the digest. Each user can make a private feed URL on their profile screen for a feed reader that can't log in.
 * **REST API** - `GET /wp-json/revisions-digest/v1/digest` for users who can edit the content in the digest.
 * **Abilities API** - a `revisions-digest/get-digest` ability on WordPress 6.9 or later, so AI agents and MCP clients can ask what changed, for users who can edit the content in the digest.
 * **WP-CLI** - `wp revisions-digest list` with table, JSON, CSV and YAML output.
