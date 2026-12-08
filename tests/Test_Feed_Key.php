@@ -77,10 +77,11 @@ class Test_Feed_Key extends TestCase {
 		return [ $key[1] ?? '', $signature[1] ?? '' ];
 	}
 
-	public function test_generated_key_is_alphanumeric_and_only_its_hash_is_stored(): void {
-		$key = \RevisionsDigest\generate_feed_key( self::$editor_id );
+	public function test_generated_token_holds_user_id_and_alphanumeric_key_and_only_the_hash_is_stored(): void {
+		$token = \RevisionsDigest\generate_feed_key( self::$editor_id );
 
-		$this->assertMatchesRegularExpression( '/^[A-Za-z0-9]{32}$/', $key );
+		$this->assertMatchesRegularExpression( '/^' . self::$editor_id . '-[A-Za-z0-9]{32}$/', $token );
+		$key = substr( $token, strlen( self::$editor_id . '-' ) );
 
 		$stored = get_user_option( FEED_KEY_OPTION_NAME, self::$editor_id );
 		$this->assertSame( hash( 'sha256', $key ), $stored );
@@ -88,13 +89,35 @@ class Test_Feed_Key extends TestCase {
 	}
 
 	public function test_key_lookup(): void {
-		$key = \RevisionsDigest\generate_feed_key( self::$editor_id );
+		$token = \RevisionsDigest\generate_feed_key( self::$editor_id );
+		$key   = substr( $token, strlen( self::$editor_id . '-' ) );
 
-		$this->assertSame( self::$editor_id, \RevisionsDigest\get_user_id_by_feed_key( $key ) );
-		$this->assertSame( 0, \RevisionsDigest\get_user_id_by_feed_key( strrev( $key ) ) );
+		$this->assertSame( self::$editor_id, \RevisionsDigest\get_user_id_by_feed_key( $token ) );
 		$this->assertSame( 0, \RevisionsDigest\get_user_id_by_feed_key( '' ) );
-		$this->assertSame( 0, \RevisionsDigest\get_user_id_by_feed_key( substr( $key, 1 ) ) );
-		$this->assertSame( 0, \RevisionsDigest\get_user_id_by_feed_key( hash( 'sha256', $key ) ), 'The stored hash must not work as a key.' );
+		$this->assertSame( 0, \RevisionsDigest\get_user_id_by_feed_key( $key ), 'The key needs its user ID.' );
+		$this->assertSame( 0, \RevisionsDigest\get_user_id_by_feed_key( self::$editor_id . '-' . strrev( $key ) ) );
+		$this->assertSame( 0, \RevisionsDigest\get_user_id_by_feed_key( self::$editor_id . '-' . substr( $key, 1 ) ) );
+		$this->assertSame( 0, \RevisionsDigest\get_user_id_by_feed_key( self::$editor_id . '-' . hash( 'sha256', $key ) ), 'The stored hash must not work as a key.' );
+		$this->assertSame( 0, \RevisionsDigest\get_user_id_by_feed_key( '0' . $token ), 'A user ID with a leading zero is not accepted.' );
+	}
+
+	public function test_key_does_not_work_with_another_users_id(): void {
+		$token = \RevisionsDigest\generate_feed_key( self::$editor_id );
+		\RevisionsDigest\generate_feed_key( self::$subscriber_id );
+		$key = substr( $token, strlen( self::$editor_id . '-' ) );
+
+		$this->assertSame( 0, \RevisionsDigest\get_user_id_by_feed_key( self::$subscriber_id . '-' . $key ) );
+		$this->assertSame( 0, \RevisionsDigest\get_user_id_by_feed_key( PHP_INT_MAX . '-' . $key ) );
+	}
+
+	public function test_unprefixed_meta_does_not_act_as_a_key(): void {
+		$key = str_repeat( 'c', 32 );
+		update_user_meta( self::$editor_id, FEED_KEY_OPTION_NAME, hash( 'sha256', $key ) );
+
+		$this->assertFalse( \RevisionsDigest\user_has_feed_key( self::$editor_id ) );
+		$this->assertSame( 0, \RevisionsDigest\get_user_id_by_feed_key( self::$editor_id . '-' . $key ) );
+
+		delete_user_meta( self::$editor_id, FEED_KEY_OPTION_NAME );
 	}
 
 	public function test_new_key_replaces_old_key(): void {
@@ -160,7 +183,7 @@ class Test_Feed_Key extends TestCase {
 	public function test_feed_with_wrong_key_requires_login(): void {
 		\RevisionsDigest\generate_feed_key( self::$editor_id );
 		wp_set_current_user( 0 );
-		$_GET[ FEED_KEY_PARAM ] = str_repeat( 'a', 32 );
+		$_GET[ FEED_KEY_PARAM ] = self::$editor_id . '-' . str_repeat( 'a', 32 );
 
 		$this->expectException( \WPDieException::class );
 		$this->render_feed();
@@ -194,15 +217,17 @@ class Test_Feed_Key extends TestCase {
 		$html = $this->render_profile_section( self::$editor_id );
 		list( $key, $signature ) = $this->get_offered_key( $html );
 
+		$token = self::$editor_id . '-' . $key;
+
 		$this->assertMatchesRegularExpression( '/^[A-Za-z0-9]{32}$/', $key );
-		$this->assertStringContainsString( FEED_KEY_PARAM . '=' . $key, $html );
+		$this->assertStringContainsString( FEED_KEY_PARAM . '=' . $token, $html );
 		$this->assertStringContainsString( 'id="revisions-digest-new-feed-key" hidden', $html );
-		$this->assertMatchesRegularExpression( '/class="button copy-button" data-clipboard-text="[^"]*' . FEED_KEY_PARAM . '=' . $key . '"/', $html );
-		$this->assertSame( 0, \RevisionsDigest\get_user_id_by_feed_key( $key ), 'An offered key must not work until saved.' );
+		$this->assertMatchesRegularExpression( '/class="button copy-button" data-clipboard-text="[^"]*' . FEED_KEY_PARAM . '=' . $token . '"/', $html );
+		$this->assertSame( 0, \RevisionsDigest\get_user_id_by_feed_key( $token ), 'An offered key must not work until saved.' );
 
 		$this->save_profile( self::$editor_id, 'regenerate', $key, $signature );
 
-		$this->assertSame( self::$editor_id, \RevisionsDigest\get_user_id_by_feed_key( $key ) );
+		$this->assertSame( self::$editor_id, \RevisionsDigest\get_user_id_by_feed_key( $token ) );
 
 		$after = $this->render_profile_section( self::$editor_id );
 		$this->assertStringContainsString( 'Your private feed URL is active.', $after );
@@ -249,7 +274,7 @@ class Test_Feed_Key extends TestCase {
 		$this->save_profile( self::$editor_id, 'regenerate', $key, $signature );
 
 		$this->assertSame( 0, \RevisionsDigest\get_user_id_by_feed_key( $old ) );
-		$this->assertSame( self::$editor_id, \RevisionsDigest\get_user_id_by_feed_key( $key ) );
+		$this->assertSame( self::$editor_id, \RevisionsDigest\get_user_id_by_feed_key( self::$editor_id . '-' . $key ) );
 	}
 
 	public function test_profile_revokes_key(): void {

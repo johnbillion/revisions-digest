@@ -3799,10 +3799,9 @@ const FEED_KEY_OPTION_NAME = 'revisions_digest_feed_key';
 const FEED_KEY_LENGTH = 32;
 
 /**
- * Hash a private feed key for storage and lookup.
+ * Hash a private feed key for storage.
  *
- * The key is random and long, so an unsalted hash is enough and lets the
- * owner be found with a single query.
+ * The key is random and long, so an unsalted hash is enough.
  *
  * @since 1.2.0
  *
@@ -3816,17 +3815,55 @@ function hash_feed_key( string $key ): string {
 /**
  * Create a new private feed key for a user, replacing any existing key.
  *
- * Only the hash is stored, so the returned key cannot be shown again.
+ * Only the hash is stored, so the returned token cannot be shown again.
  *
  * @since 1.2.0
  *
  * @param int $user_id The user ID.
- * @return string The plain key.
+ * @return string The token for the feed URL, which holds the user ID and the plain key.
  */
 function generate_feed_key( int $user_id ): string {
 	$key = wp_generate_password( FEED_KEY_LENGTH, false );
 	set_feed_key( $user_id, $key );
-	return $key;
+	return get_feed_token( $user_id, $key );
+}
+
+/**
+ * Get the value of the feed URL parameter for a user's key.
+ *
+ * The user ID lets the feed find the stored hash directly, so a request
+ * never searches user meta by value.
+ *
+ * @since 1.2.0
+ *
+ * @param int    $user_id The user ID.
+ * @param string $key     The plain key.
+ * @return string The token, eg. `5-<key>`.
+ */
+function get_feed_token( int $user_id, string $key ): string {
+	return $user_id . '-' . $key;
+}
+
+/**
+ * Get the stored hash of a user's private feed key on the current site.
+ *
+ * Reads the site's meta key directly. Unlike get_user_option(), this never
+ * falls back to an unprefixed meta key.
+ *
+ * @since 1.2.0
+ *
+ * @param int $user_id The user ID.
+ * @return string The hash, or an empty string when there is no key.
+ */
+function get_feed_key_hash( int $user_id ): string {
+	/**
+	 * WordPress database abstraction object.
+	 *
+	 * @var \wpdb $wpdb
+	 */
+	global $wpdb;
+
+	return to_string( get_user_meta( $user_id, $wpdb->get_blog_prefix() . FEED_KEY_OPTION_NAME, true ) );
 }
 
 /**
@@ -3890,52 +3927,47 @@ function delete_feed_key( int $user_id ): void {
  * @return bool Whether a key is set.
  */
 function user_has_feed_key( int $user_id ): bool {
-	return '' !== to_string( get_user_option( FEED_KEY_OPTION_NAME, $user_id ) );
+	return '' !== get_feed_key_hash( $user_id );
 }
 
 /**
- * Get the private feed URL for a key.
+ * Get the private feed URL for a token.
  *
  * @since 1.2.0
  *
- * @param string $key The plain key.
+ * @param string $token The token from get_feed_token().
  * @return string The feed URL.
  */
-function get_feed_key_url( string $key ): string {
-	return add_query_arg( FEED_KEY_PARAM, rawurlencode( $key ), get_feed_link( 'revisions-digest' ) );
+function get_feed_key_url( string $token ): string {
+	return add_query_arg( FEED_KEY_PARAM, rawurlencode( $token ), get_feed_link( 'revisions-digest' ) );
 }
 
 /**
- * Find the user a private feed key belongs to on the current site.
+ * Find the user a private feed token belongs to on the current site.
  *
  * @since 1.2.0
  *
- * @param string $key The plain key.
- * @return int The user ID, or 0 when the key matches nobody.
+ * @param string $token The token from the feed URL.
+ * @return int The user ID, or 0 when the token matches nobody.
  */
-function get_user_id_by_feed_key( string $key ): int {
-	if ( ! is_feed_key_format( $key ) ) {
+function get_user_id_by_feed_key( string $token ): int {
+	if ( ! preg_match( '/^([1-9][0-9]*)-([A-Za-z0-9]+)$/', $token, $matches ) || ! is_feed_key_format( $matches[2] ) ) {
 		return 0;
 	}
 
-	/**
-	 * WordPress database abstraction object.
-	 *
-	 * @var \wpdb $wpdb
-	 */
-	global $wpdb;
+	$user_id = (int) $matches[1];
+	$stored  = get_feed_key_hash( $user_id );
 
-	$user_ids = get_users(
-		[
-			'meta_key'    => $wpdb->get_blog_prefix() . FEED_KEY_OPTION_NAME, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key
-			'meta_value'  => hash_feed_key( $key ), // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value
-			'number'      => 1,
-			'fields'      => 'ID',
-			'count_total' => false,
-		]
-	);
+	if ( '' === $stored || ! hash_equals( $stored, hash_feed_key( $matches[2] ) ) ) {
+		return 0;
+	}
 
-	return to_int( $user_ids[0] ?? 0 );
+	// The key is deleted when a user leaves a site, but check membership in case that was missed.
+	if ( ! is_user_member_of_blog( $user_id ) ) {
+		return 0;
+	}
+
+	return $user_id;
 }
 
 /**
@@ -3994,8 +4026,9 @@ function render_feed_key_profile_section( WP_User $user ): void {
 		return;
 	}
 
-	$has_key = user_has_feed_key( $user->ID );
-	$offered = wp_generate_password( FEED_KEY_LENGTH, false );
+	$has_key     = user_has_feed_key( $user->ID );
+	$offered     = wp_generate_password( FEED_KEY_LENGTH, false );
+	$offered_url = get_feed_key_url( get_feed_token( $user->ID, $offered ) );
 	?>
 	<h2><?php esc_html_e( 'Revisions Digest', 'revisions-digest' ); ?></h2>
 	<table class="form-table" role="presentation">
@@ -4036,12 +4069,12 @@ function render_feed_key_profile_section( WP_User $user ): void {
 							class="large-text code"
 							readonly
 							aria-label="<?php esc_attr_e( 'New private feed URL', 'revisions-digest' ); ?>"
-							value="<?php echo esc_url( get_feed_key_url( $offered ) ); ?>"
+							value="<?php echo esc_url( $offered_url ); ?>"
 							onfocus="this.select();"
 						/>
 					</p>
 					<div class="copy-to-clipboard-container">
-						<button type="button" class="button copy-button" data-clipboard-text="<?php echo esc_url( get_feed_key_url( $offered ) ); ?>">
+						<button type="button" class="button copy-button" data-clipboard-text="<?php echo esc_url( $offered_url ); ?>">
 							<?php esc_html_e( 'Copy URL', 'revisions-digest' ); ?>
 						</button>
 						<span class="success hidden" aria-hidden="true"><?php esc_html_e( 'Copied!', 'revisions-digest' ); ?></span>
