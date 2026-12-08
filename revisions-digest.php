@@ -3613,7 +3613,7 @@ add_action( 'admin_enqueue_scripts', __NAMESPACE__ . '\enqueue_rss_setting_asset
 /**
  * Enqueue the script that shows the feed URL as soon as the RSS feed setting is ticked.
  *
- * @since 1.2.0
+ * @since x.y.z
  *
  * @param string $hook_suffix The current admin page.
  */
@@ -3778,7 +3778,7 @@ function flush_rewrite_rules_on_setting_change(): void {
 /**
  * The query parameter that carries a user's private feed key.
  *
- * @since 1.2.0
+ * @since x.y.z
  */
 const FEED_KEY_PARAM = 'revisions_digest_user_key';
 
@@ -3787,14 +3787,14 @@ const FEED_KEY_PARAM = 'revisions_digest_user_key';
  *
  * Stored per site, so a key only opens the feed of the site it was made on.
  *
- * @since 1.2.0
+ * @since x.y.z
  */
 const FEED_KEY_OPTION_NAME = 'revisions_digest_feed_key';
 
 /**
  * The length of a private feed key.
  *
- * @since 1.2.0
+ * @since x.y.z
  */
 const FEED_KEY_LENGTH = 32;
 
@@ -3803,7 +3803,7 @@ const FEED_KEY_LENGTH = 32;
  *
  * The key is random and long, so an unsalted hash is enough.
  *
- * @since 1.2.0
+ * @since x.y.z
  *
  * @param string $key The plain key.
  * @return string The hash.
@@ -3817,7 +3817,7 @@ function hash_feed_key( string $key ): string {
  *
  * Only the hash is stored, so the returned token cannot be shown again.
  *
- * @since 1.2.0
+ * @since x.y.z
  *
  * @param int $user_id The user ID.
  * @return string The token for the feed URL, which holds the user ID and the plain key.
@@ -3834,7 +3834,7 @@ function generate_feed_key( int $user_id ): string {
  * The user ID lets the feed find the stored hash directly, so a request
  * never searches user meta by value.
  *
- * @since 1.2.0
+ * @since x.y.z
  *
  * @param int    $user_id The user ID.
  * @param string $key     The plain key.
@@ -3850,7 +3850,7 @@ function get_feed_token( int $user_id, string $key ): string {
  * Reads the site's meta key directly. Unlike get_user_option(), this never
  * falls back to an unprefixed meta key.
  *
- * @since 1.2.0
+ * @since x.y.z
  *
  * @param int $user_id The user ID.
  * @return string The hash, or an empty string when there is no key.
@@ -3869,7 +3869,7 @@ function get_feed_key_hash( int $user_id ): string {
 /**
  * Store the hash of a private feed key for a user, replacing any existing key.
  *
- * @since 1.2.0
+ * @since x.y.z
  *
  * @param int    $user_id The user ID.
  * @param string $key     The plain key.
@@ -3881,7 +3881,7 @@ function set_feed_key( int $user_id, string $key ): void {
 /**
  * Determine whether a string has the shape of a private feed key.
  *
- * @since 1.2.0
+ * @since x.y.z
  *
  * @param string $key The string to check.
  * @return bool Whether it is the right length and only letters and digits.
@@ -3897,7 +3897,7 @@ function is_feed_key_format( string $key ): bool {
  * saving. The signature proves on save that the plugin made that key for
  * that user, so a user cannot pick their own.
  *
- * @since 1.2.0
+ * @since x.y.z
  *
  * @param int    $user_id The user ID.
  * @param string $key     The plain key.
@@ -3910,7 +3910,7 @@ function sign_feed_key( int $user_id, string $key ): string {
 /**
  * Delete a user's private feed key on the current site.
  *
- * @since 1.2.0
+ * @since x.y.z
  *
  * @param int $user_id The user ID.
  */
@@ -3921,7 +3921,7 @@ function delete_feed_key( int $user_id ): void {
 /**
  * Determine whether a user has a private feed key on the current site.
  *
- * @since 1.2.0
+ * @since x.y.z
  *
  * @param int $user_id The user ID.
  * @return bool Whether a key is set.
@@ -3933,7 +3933,7 @@ function user_has_feed_key( int $user_id ): bool {
 /**
  * Get the private feed URL for a token.
  *
- * @since 1.2.0
+ * @since x.y.z
  *
  * @param string $token The token from get_feed_token().
  * @return string The feed URL.
@@ -3945,7 +3945,7 @@ function get_feed_key_url( string $token ): string {
 /**
  * Find the user a private feed token belongs to on the current site.
  *
- * @since 1.2.0
+ * @since x.y.z
  *
  * @param string $token The token from the feed URL.
  * @return int The user ID, or 0 when the token matches nobody.
@@ -3973,7 +3973,7 @@ function get_user_id_by_feed_key( string $token ): int {
 /**
  * Determine whether the private feed URL section applies to a user.
  *
- * @since 1.2.0
+ * @since x.y.z
  *
  * @param WP_User $user The user.
  * @return bool Whether the feed is on and the user can see the digest.
@@ -3987,7 +3987,7 @@ add_action( 'admin_enqueue_scripts', __NAMESPACE__ . '\enqueue_feed_key_assets' 
 /**
  * Enqueue the script that reveals a new private feed URL on the profile screen.
  *
- * @since 1.2.0
+ * @since x.y.z
  *
  * @param string $hook_suffix The current admin page.
  */
@@ -4017,7 +4017,7 @@ add_action( 'show_user_profile', __NAMESPACE__ . '\render_feed_key_profile_secti
  * make one. Saving the profile turns it on. Only its hash is stored, so the
  * URL is not shown again.
  *
- * @since 1.2.0
+ * @since x.y.z
  *
  * @param WP_User $user The user whose profile is shown.
  */
@@ -4099,7 +4099,7 @@ add_action( 'personal_options_update', __NAMESPACE__ . '\save_feed_key_profile_s
  *
  * Core verifies the profile form's nonce before this runs.
  *
- * @since 1.2.0
+ * @since x.y.z
  *
  * @param int $user_id The user ID.
  */
@@ -4141,7 +4141,7 @@ add_action( 'remove_user_from_blog', __NAMESPACE__ . '\delete_feed_key_on_remova
 /**
  * Delete a user's private feed key for a site they are removed from.
  *
- * @since 1.2.0
+ * @since x.y.z
  *
  * @param int $user_id The user ID.
  * @param int $blog_id The site ID.
