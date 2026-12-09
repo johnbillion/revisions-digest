@@ -3602,7 +3602,7 @@ function render_rss_setting(): void {
 			?>
 		</p>
 		<p class="description">
-			<?php esc_html_e( 'The feed needs a logged in user by default. Each user can optionally create a private feed URL via their profile screen that allow access without logging in.', 'revisions-digest' ); ?>
+			<?php esc_html_e( 'The feed needs a logged in user by default. Each user can optionally create a private feed URL via their profile screen that enables access without logging in.', 'revisions-digest' ); ?>
 		</p>
 	</div>
 	<?php
